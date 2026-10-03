@@ -14,8 +14,8 @@ import PrimaryButton from "../components/PrimaryButton";
 import { COLORS, SIZES } from "../constants/theme";
 
 const quickLinks = [
-  { id: 1, title: "Panduan Peminjaman Lab" },
-  { id: 2, title: "Hubungi Front Office (FO)" },
+  { id: 1, title: "Reservation guide" },
+  { id: 2, title: "Contact Front Office (FO)" },
 ];
 
 export default function LoginScreen() {
