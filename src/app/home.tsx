@@ -15,7 +15,7 @@ import { useAuth } from "../context/AuthContext";
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { session } = useAuth();
+  const { session, signOut } = useAuth();
   const metadataName = [
     session?.user.user_metadata?.full_name,
     session?.user.user_metadata?.name,
@@ -36,6 +36,15 @@ export default function HomeScreen() {
             resizeMode="contain"
             accessibilityLabel="Fides"
           />
+          <TouchableOpacity
+            style={styles.signOutButton}
+            onPress={() => { void signOut(); }}
+            accessibilityRole="button"
+            accessibilityLabel="Keluar dari akun"
+          >
+            <Ionicons name="log-out-outline" size={20} color={COLORS.primary} />
+            <Text style={styles.signOutText}>Keluar</Text>
+          </TouchableOpacity>
         </View>
 
         <View style={styles.hero}>
@@ -70,6 +79,54 @@ export default function HomeScreen() {
             <Text style={styles.tokenButtonText}>Secure Token Storage</Text>
             <Ionicons name="chevron-forward" size={20} color={COLORS.icon} />
           </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.tokenButton}
+            onPress={() => router.push("/location")}
+            accessibilityRole="button"
+          >
+            <View style={styles.tokenIcon}>
+              <Ionicons name="location-outline" size={22} color={COLORS.primary} />
+            </View>
+            <Text style={styles.tokenButtonText}>Lokasi Kampus</Text>
+            <Ionicons name="chevron-forward" size={20} color={COLORS.icon} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.tokenButton}
+            onPress={() => router.push("/haptics")}
+            accessibilityRole="button"
+          >
+            <View style={styles.tokenIcon}>
+              <Ionicons name="radio-button-on-outline" size={22} color={COLORS.primary} />
+            </View>
+            <Text style={styles.tokenButtonText}>Konfirmasi Check-in</Text>
+            <Ionicons name="chevron-forward" size={20} color={COLORS.icon} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.tokenButton}
+            onPress={() => router.push("/documents")}
+            accessibilityRole="button"
+          >
+            <View style={styles.tokenIcon}>
+              <Ionicons name="document-text-outline" size={22} color={COLORS.primary} />
+            </View>
+            <Text style={styles.tokenButtonText}>Pilih Dokumen Lab</Text>
+            <Ionicons name="chevron-forward" size={20} color={COLORS.icon} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.tokenButton}
+            onPress={() => router.push("/camera")}
+            accessibilityRole="button"
+          >
+            <View style={styles.tokenIcon}>
+              <Ionicons name="camera-outline" size={22} color={COLORS.primary} />
+            </View>
+            <Text style={styles.tokenButtonText}>Kamera Lab</Text>
+            <Ionicons name="chevron-forward" size={20} color={COLORS.icon} />
+          </TouchableOpacity>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -88,12 +145,26 @@ const styles = StyleSheet.create({
   topBar: {
     height: 68,
     paddingHorizontal: 24,
-    justifyContent: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     backgroundColor: COLORS.card,
   },
   logo: {
     width: 42,
     height: 42,
+  },
+  signOutButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+  },
+  signOutText: {
+    color: COLORS.primary,
+    fontSize: 14,
+    fontWeight: "600",
   },
   hero: {
     minHeight: 190,

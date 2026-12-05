@@ -59,6 +59,10 @@ function RootNavigator() {
       <Stack.Screen name="index" />
       <Stack.Screen name="reservation-guide" />
       <Stack.Screen name="contact-fo" />
+      <Stack.Screen name="location" />
+      <Stack.Screen name="haptics" />
+      <Stack.Screen name="documents" />
+      <Stack.Screen name="camera" />
       <Stack.Protected guard={!!session}>
         <Stack.Screen name="home" />
         <Stack.Screen name="token-storage" />
