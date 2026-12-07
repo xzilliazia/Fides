@@ -1,25 +1,15 @@
-// Table of contents
-// 1.1 Imports
-// 1.2 Export default function
-//   2.1 State
-//   2.2 Functions
-//   2.3 Main render
-// 1.3 Stylesheet
 
-// 1.1 Imports
 import { useState } from "react";
 import { ActivityIndicator, SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import * as Location from "expo-location";
 import { COLORS, SIZES } from "../constants/theme";
 
-// 1.2 Export default function
+
 export default function LocationScreen() {
-  // 2.1 State
   const [position, setPosition] = useState<Location.LocationObject | null>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("Belum ada lokasi yang diambil.");
 
-  // 2.2 Functions
   async function getCampusLocation() {
     setLoading(true);
     setMessage("");
@@ -40,7 +30,6 @@ export default function LocationScreen() {
     }
   }
 
-  // 2.3 Main render
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.content}>
@@ -62,7 +51,6 @@ export default function LocationScreen() {
   );
 }
 
-// 1.3 Stylesheet
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   content: { flex: 1, padding: 24, justifyContent: "center" },

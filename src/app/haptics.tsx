@@ -1,23 +1,11 @@
-// Table of contents
-// 1.1 Imports
-// 1.2 Export default function
-//   2.1 State
-//   2.2 Functions
-//   2.3 Main render
-// 1.3 Stylesheet
-
-// 1.1 Imports
 import { useState } from "react";
 import { SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { COLORS, SIZES } from "../constants/theme";
 
-// 1.2 Export default function
 export default function HapticsScreen() {
-  // 2.1 State
   const [message, setMessage] = useState("Siap untuk mengonfirmasi check-in.");
 
-  // 2.2 Functions
   async function confirmCheckIn() {
     try {
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -27,7 +15,6 @@ export default function HapticsScreen() {
     }
   }
 
-  // 2.3 Main render
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.content}>
@@ -42,7 +29,6 @@ export default function HapticsScreen() {
   );
 }
 
-// 1.3 Stylesheet
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   content: { flex: 1, padding: 24, justifyContent: "center" },

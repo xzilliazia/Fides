@@ -1,25 +1,13 @@
-// Table of contents
-// 1.1 Imports
-// 1.2 Export default function
-//   2.1 State
-//   2.2 Functions
-//   2.3 Main render
-// 1.3 Stylesheet
-
-// 1.1 Imports
 import { useState } from "react";
 import { SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import { COLORS, SIZES } from "../constants/theme";
 
-// 1.2 Export default function
 export default function DocumentsScreen() {
-  // 2.1 State
   const [document, setDocument] = useState<DocumentPicker.DocumentPickerAsset | null>(null);
   const [message, setMessage] = useState("Belum ada dokumen yang dipilih.");
   const [loading, setLoading] = useState(false);
 
-  // 2.2 Functions
   async function chooseDocument() {
     setLoading(true);
     setMessage("");
@@ -43,7 +31,6 @@ export default function DocumentsScreen() {
     }
   }
 
-  // 2.3 Main render
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -66,7 +53,6 @@ export default function DocumentsScreen() {
   );
 }
 
-// 1.3 Stylesheet
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   content: { flexGrow: 1, padding: 24, justifyContent: "center" },
