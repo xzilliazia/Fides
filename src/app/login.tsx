@@ -52,6 +52,11 @@ const quickLinks: {
   },
 ];
 
+const quickLinks = [
+  { id: 1, title: "Reservation guide" },
+  { id: 2, title: "Contact Front Office (FO)" },
+];
+
 export default function LoginScreen() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -254,8 +259,26 @@ export default function LoginScreen() {
           </View>
         </View>
 
-        <Text style={styles.footerText}>Informatics Laboratory © 2026</Text>
-      </ScrollView>
+        <PrimaryButton title="Sign in" onPress={handleLogin} />
+
+        <View style={{ marginTop: 20 }}>
+          {quickLinks.map((link) => (
+            <TouchableOpacity key={link.id}>
+              <Text
+                style={{
+                  fontSize: 13,
+                  color: "#0066FF",
+                  textAlign: "center",
+                  marginVertical: 4,
+                  textDecorationLine: "underline",
+                }}
+              >
+                {link.title}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
 
       <Modal
         visible={signupOpen}
