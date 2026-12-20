@@ -21,10 +21,17 @@ export default function CustomInput({ label, iconName, isPassword = false, ...pr
           style={styles.input}
           placeholderTextColor={COLORS.textHint}
           secureTextEntry={isPassword && !showPassword}
+          accessibilityLabel={props.accessibilityLabel ?? label}
           {...props}
         />
         {isPassword && (
-          <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
+          <TouchableOpacity
+            style={styles.passwordToggle}
+            onPress={() => setShowPassword((visible) => !visible)}
+            accessibilityRole="button"
+            accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+            accessibilityState={{ selected: showPassword }}
+          >
             <Ionicons 
               name={showPassword ? "eye-outline" : "eye-off-outline"} 
               size={20} 
@@ -54,7 +61,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     borderRadius: SIZES.radius,
     paddingHorizontal: 12,
-    height: 50,
+    minHeight: 52,
   },
   icon: {
     marginRight: 10,
@@ -63,5 +70,11 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     color: COLORS.textPrimary,
+  },
+  passwordToggle: {
+    minWidth: 48,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

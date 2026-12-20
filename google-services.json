@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "122774826445",
+    "project_id": "pings-741b6",
+    "storage_bucket": "pings-741b6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:122774826445:android:d0d11835453c8bea55e884",
+        "android_client_info": {
+          "package_name": "com.fides.fides"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBGxOi7cnLvZLb3zgVleKPN0oPsLBVZI4w"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
