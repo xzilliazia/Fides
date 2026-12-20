@@ -29,12 +29,15 @@ export default function InfoScreen({
       <View style={styles.content}>
         <TouchableOpacity
           accessibilityRole="button"
-          accessibilityLabel="Go back"
-          onPress={() => router.back()}
+          accessibilityLabel="Kembali"
+          onPress={() => {
+            if (router.canGoBack()) router.back();
+            else router.replace("/");
+          }}
           style={styles.backButton}
         >
           <Ionicons name="arrow-back" size={22} color={COLORS.primary} />
-          <Text style={styles.backText}>Back</Text>
+          <Text style={styles.backText}>Kembali</Text>
         </TouchableOpacity>
 
         <Text style={styles.title}>{title}</Text>
@@ -47,7 +50,7 @@ export default function InfoScreen({
           style={styles.detailsToggle}
         >
           <Text style={styles.detailsToggleText}>
-            {showDetails ? "Hide details" : "Show details"}
+            {showDetails ? "Sembunyikan detail" : "Lihat detail"}
           </Text>
           <Ionicons
             name={showDetails ? "chevron-up" : "chevron-down"}
@@ -58,13 +61,6 @@ export default function InfoScreen({
 
         {showDetails && <Text style={styles.details}>{details}</Text>}
 
-        <TouchableOpacity
-          accessibilityRole="button"
-          onPress={() => router.replace("/login")}
-          style={styles.loginButton}
-        >
-          <Text style={styles.loginButtonText}>Return to sign in</Text>
-        </TouchableOpacity>
       </View>
     </SafeAreaView>
   );
@@ -77,13 +73,16 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
-    margin: 20,
+    width: "92%",
+    maxWidth: 560,
+    alignSelf: "center",
     marginTop: 32,
     padding: 24,
     backgroundColor: COLORS.card,
     borderRadius: SIZES.cardRadius,
   },
   backButton: {
+    minHeight: 48,
     flexDirection: "row",
     alignItems: "center",
     alignSelf: "flex-start",
@@ -107,6 +106,7 @@ const styles = StyleSheet.create({
     lineHeight: 24,
   },
   detailsToggle: {
+    minHeight: 48,
     flexDirection: "row",
     alignItems: "center",
     alignSelf: "flex-start",
@@ -123,17 +123,5 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     fontSize: 15,
     lineHeight: 24,
-  },
-  loginButton: {
-    marginTop: "auto",
-    paddingVertical: 14,
-    alignItems: "center",
-    backgroundColor: COLORS.primary,
-    borderRadius: SIZES.radius,
-  },
-  loginButtonText: {
-    color: COLORS.card,
-    fontSize: 16,
-    fontWeight: "bold",
   },
 });

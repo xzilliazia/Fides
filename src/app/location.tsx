@@ -8,7 +8,7 @@ import { COLORS, SIZES } from "../constants/theme";
 export default function LocationScreen() {
   const [position, setPosition] = useState<Location.LocationObject | null>(null);
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState("Belum ada lokasi yang diambil.");
+  const [message, setMessage] = useState("Lokasi belum diambil.");
 
   async function getCampusLocation() {
     setLoading(true);
@@ -17,12 +17,12 @@ export default function LocationScreen() {
     try {
       const permission = await Location.requestForegroundPermissionsAsync();
       if (!permission.granted) {
-        setMessage("Izin lokasi ditolak. Aktifkan izin lokasi untuk mencoba lagi.");
+        setMessage("Izin lokasi ditolak. Aktifkan izin di pengaturan perangkat untuk mencoba lagi.");
         return;
       }
       const currentPosition = await Location.getCurrentPositionAsync({});
       setPosition(currentPosition);
-      setMessage("Lokasi berhasil diambil.");
+      setMessage("Lokasi berhasil diambil. Koordinat tidak disimpan.");
     } catch {
       setMessage("Lokasi tidak dapat diambil. Periksa layanan lokasi dan coba lagi.");
     } finally {
@@ -33,8 +33,8 @@ export default function LocationScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.content}>
-        <Text style={styles.title}>Lokasi Kampus</Text>
-        <Text style={styles.description}>Ambil lokasi perangkat untuk membantu mencatat lokasi check-in lab.</Text>
+        <Text style={styles.title}>Lokasi kampus</Text>
+        <Text style={styles.description}>Lihat koordinat perangkat untuk keperluan check-in. Lokasi hanya ditampilkan, tidak disimpan.</Text>
         <TouchableOpacity style={styles.button} onPress={() => void getCampusLocation()} disabled={loading} accessibilityRole="button">
           {loading ? <ActivityIndicator color={COLORS.card} /> : <Text style={styles.buttonText}>Ambil Lokasi Saat Ini</Text>}
         </TouchableOpacity>

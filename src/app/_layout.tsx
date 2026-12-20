@@ -2,34 +2,30 @@ import {
   MontserratAlternates_600SemiBold,
   useFonts,
 } from "@expo-google-fonts/montserrat-alternates";
-import { Stack } from "expo-router";
+import * as Notifications from "expo-notifications";
+import { router, Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import { useEffect, useRef } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Platform, View } from "react-native";
 import { AuthProvider, useAuth } from "../context/AuthContext";
+import { getNotificationRoute } from "../services/notifications";
 
-SplashScreen.preventAutoHideAsync();
-
-const minimumSplashDuration = 7000;
+void SplashScreen.preventAutoHideAsync().catch((error: unknown) => {
+  console.error("Could not keep the splash screen visible.", error);
+});
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
     MontserratAlternates_600SemiBold,
   });
-  const layoutStartedAt = useRef(Date.now());
-
   useEffect(() => {
     if (!loaded && !error) {
       return;
     }
 
-    const elapsed = Date.now() - layoutStartedAt.current;
-    const remaining = Math.max(0, minimumSplashDuration - elapsed);
-    const timeout = setTimeout(() => {
-      SplashScreen.hideAsync();
-    }, remaining);
-
-    return () => clearTimeout(timeout);
+    void SplashScreen.hideAsync().catch((reason: unknown) => {
+      console.error("Could not hide the splash screen.", reason);
+    });
   }, [loaded, error]);
 
   if (!loaded && !error) {
@@ -45,6 +41,59 @@ export default function RootLayout() {
 
 function RootNavigator() {
   const { session, loading } = useAuth();
+  const [pendingResponse, setPendingResponse] =
+    useState<Notifications.NotificationResponse | null>(null);
+  const routedResponse = useRef<{ id: string; time: number } | null>(null);
+
+  useEffect(() => {
+    if (Platform.OS === "web") {
+      return;
+    }
+
+    let active = true;
+    const subscription = Notifications.addNotificationResponseReceivedListener(
+      setPendingResponse,
+    );
+
+    void Notifications.getLastNotificationResponseAsync()
+      .then((response) => {
+        if (active && response) {
+          setPendingResponse(response);
+        }
+      })
+      .catch((error: unknown) => {
+        console.error("Could not read the initial notification response.", error);
+      });
+
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (loading || !pendingResponse) {
+      return;
+    }
+
+    const { notification, actionIdentifier } = pendingResponse;
+    const responseId = `${notification.request.identifier}:${actionIdentifier}`;
+    const now = Date.now();
+    const previousResponse = routedResponse.current;
+
+    if (
+      !previousResponse ||
+      previousResponse.id !== responseId ||
+      now - previousResponse.time > 1000
+    ) {
+      routedResponse.current = { id: responseId, time: now };
+      router.push(getNotificationRoute(notification.request.content.data));
+    }
+
+    void Notifications.clearLastNotificationResponseAsync().catch((error: unknown) => {
+      console.error("Could not clear the handled notification response.", error);
+    });
+  }, [loading, pendingResponse]);
 
   if (loading) {
     return (
@@ -62,10 +111,14 @@ function RootNavigator() {
       <Stack.Screen name="location" />
       <Stack.Screen name="haptics" />
       <Stack.Screen name="documents" />
-      <Stack.Screen name="camera" />
       <Stack.Protected guard={!!session}>
         <Stack.Screen name="home" />
+        <Stack.Screen name="camera" />
         <Stack.Screen name="token-storage" />
+        <Stack.Screen name="local" />
+        <Stack.Screen name="push" />
+        <Stack.Screen name="loans" />
+        <Stack.Screen name="staff-requests" />
       </Stack.Protected>
       <Stack.Protected guard={!session}>
         <Stack.Screen name="login" />

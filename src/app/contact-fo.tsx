@@ -3,9 +3,9 @@ import InfoScreen from "../components/InfoScreen";
 export default function ContactFrontOfficeScreen() {
   return (
     <InfoScreen
-      title="Contact Front Office"
-      description="Need help with a laboratory or equipment reservation?"
-      details="Please contact the Informatics Laboratory Front Office during its operating hours for assistance with availability, reservation status, or equipment access."
+      title="Hubungi Front Office"
+      description="Butuh bantuan terkait laboratorium atau alat?"
+      details="Hubungi Front Office Laboratorium Informatika untuk menanyakan ketersediaan alat dan bantuan penggunaan aplikasi."
     />
   );
 }

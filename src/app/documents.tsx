@@ -34,10 +34,10 @@ export default function DocumentsScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title}>Dokumen Lab</Text>
-        <Text style={styles.description}>Pilih dokumen panduan atau berkas praktikum dari perangkat Anda.</Text>
+        <Text style={styles.title}>Dokumen lab</Text>
+        <Text style={styles.description}>Pilih panduan atau berkas praktikum dari perangkat.</Text>
         <TouchableOpacity style={styles.button} onPress={() => void chooseDocument()} disabled={loading} accessibilityRole="button">
-          <Text style={styles.buttonText}>{loading ? "Membuka..." : "Pilih Dokumen"}</Text>
+          <Text style={styles.buttonText}>{loading ? "Membuka..." : "Pilih dokumen"}</Text>
         </TouchableOpacity>
         {!!message && <Text style={styles.message}>{message}</Text>}
         {document !== null && (
@@ -45,7 +45,6 @@ export default function DocumentsScreen() {
             <Text style={styles.resultText}>Nama: {document.name || "Tidak tersedia"}</Text>
             <Text style={styles.resultText}>Ukuran: {document.size != null ? `${document.size} byte` : "Tidak tersedia"}</Text>
             <Text style={styles.resultText}>Jenis: {document.mimeType || "Tidak tersedia"}</Text>
-            <Text style={styles.resultText}>URI: {document.uri || "Tidak tersedia"}</Text>
           </View>
         )}
       </ScrollView>

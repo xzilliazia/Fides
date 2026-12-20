@@ -3,9 +3,9 @@ import InfoScreen from "../components/InfoScreen";
 export default function ReservationGuideScreen() {
   return (
     <InfoScreen
-      title="Reservation guide"
-      description="Plan your laboratory equipment reservation before your visit."
-      details="Sign in with your student or staff account, choose the equipment and an available time slot, then submit your reservation for approval. Check your reservation status before arriving."
+      title="Reservasi alat"
+      description="Reservasi dan peminjaman alat belum tersedia di aplikasi."
+      details="Untuk sementara, hubungi Front Office Laboratorium Informatika untuk menanyakan ketersediaan alat. Fides belum tersambung ke data inventaris atau jadwal reservasi."
     />
   );
 }

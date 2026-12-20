@@ -44,3 +44,7 @@ example
 # generated native folders
 /ios
 /android
+
+.archify
+/graphify-out
+pings-741b6-firebase-adminsdk-fbsvc-e8fb82225c.json

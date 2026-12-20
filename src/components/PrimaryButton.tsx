@@ -1,4 +1,10 @@
-import { TouchableOpacity, Text, StyleSheet, TouchableOpacityProps, ActivityIndicator } from 'react-native';
+import {
+  ActivityIndicator,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  type TouchableOpacityProps,
+} from 'react-native';
 import { COLORS, SIZES } from '../constants/theme';
 
 interface PrimaryButtonProps extends TouchableOpacityProps {
@@ -6,12 +12,23 @@ interface PrimaryButtonProps extends TouchableOpacityProps {
   isLoading?: boolean;
 }
 
-export default function PrimaryButton({ title, isLoading = false, ...props }: PrimaryButtonProps) {
+export default function PrimaryButton({
+  title,
+  isLoading = false,
+  disabled,
+  style,
+  ...props
+}: PrimaryButtonProps) {
+  const isDisabled = isLoading || disabled;
+
   return (
-    <TouchableOpacity 
-      style={[styles.button, props.style]} 
-      disabled={isLoading || props.disabled}
+    <TouchableOpacity
       {...props}
+      accessibilityRole={props.accessibilityRole ?? 'button'}
+      accessibilityState={{ ...props.accessibilityState, disabled: isDisabled }}
+      activeOpacity={0.82}
+      style={[styles.button, style, isDisabled && styles.disabled]}
+      disabled={isDisabled}
     >
       {isLoading ? (
         <ActivityIndicator color={COLORS.card} />
@@ -26,10 +43,15 @@ const styles = StyleSheet.create({
   button: {
     backgroundColor: COLORS.primary,
     borderRadius: SIZES.radius,
-    height: 50,
+    minHeight: 50,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     justifyContent: 'center',
     alignItems: 'center',
     width: '100%',
+  },
+  disabled: {
+    opacity: 0.55,
   },
   buttonText: {
     color: COLORS.card,

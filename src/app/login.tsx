@@ -26,64 +26,49 @@ const quickLinks: {
   description: string;
   icon: keyof typeof Ionicons.glyphMap;
   href: Href;
-  requiresSession?: boolean;
 }[] = [
   {
     id: "reservation-guide",
-    title: "Reservation guide",
-    description: "How to reserve laboratory equipment",
+    title: "Panduan reservasi",
+    description: "Informasi layanan laboratorium",
     icon: "calendar-outline",
     href: "/reservation-guide",
   },
   {
     id: "contact-fo",
-    title: "Contact Front Office",
-    description: "Get help from the laboratory team",
+    title: "Hubungi Front Office",
+    description: "Minta bantuan tim laboratorium",
     icon: "chatbubble-ellipses-outline",
     href: "/contact-fo",
   },
-  {
-    id: "token-storage",
-    title: "Secure token storage",
-    description: "Learn how session tokens are stored",
-    icon: "shield-checkmark-outline",
-    href: "/token-storage",
-    requiresSession: true,
-  },
-];
-
-const quickLinks = [
-  { id: 1, title: "Reservation guide" },
-  { id: 2, title: "Contact Front Office (FO)" },
 ];
 
 export default function LoginScreen() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [remindMe, setRemindMe] = useState(false);
   const [signupOpen, setSignupOpen] = useState(false);
   const [signupEmail, setSignupEmail] = useState("");
   const [signupPassword, setSignupPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [noticeIsError, setNoticeIsError] = useState(false);
-  const { session, loading: authLoading, configError, signIn, signUp, signOut } = useAuth();
+  const { loading: authLoading, configError, signIn, signUp } = useAuth();
 
   const handleLogin = async () => {
     setNotice("");
     if (!email.trim() || !password) {
-      setNotice("Enter your email and password.");
+      setNotice("Masukkan email dan kata sandi.");
       setNoticeIsError(true);
       return;
     }
     setBusy(true);
     try {
       await signIn(email.trim(), password);
-      setNotice("Login succeed");
+      setNotice("Berhasil masuk.");
       setNoticeIsError(false);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Could not sign in.");
+      setNotice(error instanceof Error ? error.message : "Gagal masuk.");
       setNoticeIsError(true);
     } finally {
       setBusy(false);
@@ -93,12 +78,12 @@ export default function LoginScreen() {
   const handleSignup = async () => {
     setNotice("");
     if (!signupEmail.trim() || !signupPassword) {
-      setNotice("Enter an email and password to create an account.");
+      setNotice("Masukkan email dan kata sandi untuk membuat akun.");
       setNoticeIsError(true);
       return;
     }
     if (signupPassword.length < 6) {
-      setNotice("Password must be at least 6 characters.");
+      setNotice("Kata sandi minimal 6 karakter.");
       setNoticeIsError(true);
       return;
     }
@@ -108,26 +93,11 @@ export default function LoginScreen() {
       setSignupOpen(false);
       setSignupPassword("");
       setNotice(needsEmailConfirmation
-        ? "Account created. Check your email to confirm it before signing in."
-        : "Account created and signed in.");
+        ? "Akun dibuat. Periksa email untuk konfirmasi sebelum masuk."
+        : "Akun berhasil dibuat dan Anda sudah masuk.");
       setNoticeIsError(false);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Could not create the account.");
-      setNoticeIsError(true);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleSignout = async () => {
-    setBusy(true);
-    setNotice("");
-    try {
-      await signOut();
-      setNotice("Signed out.");
-      setNoticeIsError(false);
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Could not sign out.");
+      setNotice(error instanceof Error ? error.message : "Gagal membuat akun.");
       setNoticeIsError(true);
     } finally {
       setBusy(false);
@@ -140,35 +110,34 @@ export default function LoginScreen() {
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={styles.headerWrapper}>
-          <ImageBackground
-            source={require("../../assets/images/lab-bg.jpg")}
-            style={styles.topBackground}
-            imageStyle={styles.backgroundImage}
-          >
-            <View style={styles.overlay}>
-              <View style={styles.logoContainer}>
-                <Image
-                  source={require("../../assets/images/logo-fides.png")}
-                  style={styles.logoImage}
-                  resizeMode="contain"
-                />
-                <Text style={styles.logoText}>Fides</Text>
-              </View>
+        <ImageBackground
+          source={require("../../assets/images/lab-bg.jpg")}
+          style={styles.headerWrapper}
+          imageStyle={styles.backgroundImage}
+        >
+          <View style={styles.headerOverlay}>
+            <Image
+              source={require("../../assets/images/logo-fides.png")}
+              style={styles.logoImage}
+              resizeMode="contain"
+              accessibilityLabel="Logo Fides"
+            />
+            <View>
+              <Text style={styles.logoText}>Fides</Text>
             </View>
-          </ImageBackground>
-        </View>
+          </View>
+        </ImageBackground>
 
         <View style={styles.cardContainer}>
-          <Text style={styles.title}>Welcome</Text>
+          <Text style={styles.title}>Selamat datang</Text>
           <Text style={styles.subtitle}>
-            Sign in to continue with equipment and laboratory reservations
+            Masuk untuk mengakses alat dan layanan laboratorium.
           </Text>
 
           <CustomInput
-            label="Email Address / NIM"
+            label="Email kampus"
             iconName="mail-outline"
-            placeholder="nama@student.kampus.ac.id"
+            placeholder="nama@kampus.ac.id"
             value={email}
             onChangeText={setEmail}
             keyboardType="email-address"
@@ -177,7 +146,7 @@ export default function LoginScreen() {
           />
 
           <CustomInput
-            label="Password / PIC"
+            label="Kata sandi"
             iconName="lock-closed-outline"
             placeholder="••••••••"
             value={password}
@@ -187,45 +156,21 @@ export default function LoginScreen() {
             autoCorrect={false}
           />
 
-          <View style={styles.optionsContainer}>
-            <TouchableOpacity
-              style={styles.checkboxContainer}
-              onPress={() => setRemindMe(!remindMe)}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: remindMe }}
-            >
-              <Ionicons
-                name={remindMe ? "checkbox" : "square-outline"}
-                size={20}
-                color={remindMe ? COLORS.primary : COLORS.icon}
-              />
-              <Text style={styles.remindMeText}>Remind me</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => router.push("/contact-fo")}
-              accessibilityRole="link"
-            >
-              <Text style={styles.forgotText}>Forgot password?</Text>
-            </TouchableOpacity>
-          </View>
-
           {authLoading ? (
             <ActivityIndicator color={COLORS.primary} style={styles.authLoading} />
-          ) : session ? (
-            <View>
-              <Text style={styles.signedInText}>Signed in as {session.user.email}</Text>
-              <PrimaryButton title="Sign out" onPress={handleSignout} isLoading={busy} />
-            </View>
           ) : (
             <>
-              <PrimaryButton title="Sign in" onPress={handleLogin} isLoading={busy} />
+              <PrimaryButton title="Masuk" onPress={handleLogin} isLoading={busy} />
               <TouchableOpacity
                 style={styles.signupLink}
-                onPress={() => { setNotice(""); setSignupOpen(true); }}
+                onPress={() => {
+                  setNotice("");
+                  setSignupOpen(true);
+                }}
                 accessibilityRole="button"
               >
                 <Text style={styles.signupLinkText}>
-                  Don&apos;t have an account? <Text style={styles.signupLinkEmphasis}>Sign up</Text>
+                  Belum punya akun? <Text style={styles.signupLinkEmphasis}>Daftar</Text>
                 </Text>
               </TouchableOpacity>
             </>
@@ -236,49 +181,34 @@ export default function LoginScreen() {
           ) : null}
 
           <View style={styles.helpSection}>
-            <Text style={styles.helpHeading}>Help &amp; resources</Text>
-            {quickLinks
-              .filter((link) => !link.requiresSession || session)
-              .map((link) => (
-                <TouchableOpacity
-                  key={link.id}
-                  style={styles.helpLink}
-                  onPress={() => router.push(link.href)}
-                  accessibilityRole="link"
-                >
-                  <View style={styles.helpIconContainer}>
-                    <Ionicons name={link.icon} size={19} color={COLORS.primary} />
-                  </View>
-                  <View style={styles.helpLinkText}>
-                    <Text style={styles.helpLinkTitle}>{link.title}</Text>
-                    <Text style={styles.helpLinkDescription}>{link.description}</Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={COLORS.icon} />
-                </TouchableOpacity>
-              ))}
+            <Text style={styles.helpHeading}>Bantuan &amp; panduan</Text>
+            <TouchableOpacity
+              style={styles.contactHelp}
+              onPress={() => router.push("/contact-fo")}
+              accessibilityRole="link"
+            >
+              <Text style={styles.contactHelpText}>Lupa kata sandi? Hubungi Front Office</Text>
+            </TouchableOpacity>
+            {quickLinks.map((link) => (
+              <TouchableOpacity
+                key={link.id}
+                style={styles.helpLink}
+                onPress={() => router.push(link.href)}
+                accessibilityRole="link"
+              >
+                <View style={styles.helpIconContainer}>
+                  <Ionicons name={link.icon} size={19} color={COLORS.primary} />
+                </View>
+                <View style={styles.helpLinkText}>
+                  <Text style={styles.helpLinkTitle}>{link.title}</Text>
+                  <Text style={styles.helpLinkDescription}>{link.description}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={COLORS.icon} />
+              </TouchableOpacity>
+            ))}
           </View>
         </View>
-
-        <PrimaryButton title="Sign in" onPress={handleLogin} />
-
-        <View style={{ marginTop: 20 }}>
-          {quickLinks.map((link) => (
-            <TouchableOpacity key={link.id}>
-              <Text
-                style={{
-                  fontSize: 13,
-                  color: "#0066FF",
-                  textAlign: "center",
-                  marginVertical: 4,
-                  textDecorationLine: "underline",
-                }}
-              >
-                {link.title}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </View>
+      </ScrollView>
 
       <Modal
         visible={signupOpen}
@@ -295,14 +225,14 @@ export default function LoginScreen() {
             keyboardShouldPersistTaps="handled"
           >
             <View style={styles.modalCard}>
-              <Text style={styles.modalTitle}>Create account</Text>
+              <Text style={styles.modalTitle}>Buat akun</Text>
               <Text style={styles.modalSubtitle}>
-                Use your email address to create a Fides account.
+                Gunakan email kampus untuk membuat akun Fides.
               </Text>
               <CustomInput
-                label="Email address"
+                label="Email kampus"
                 iconName="mail-outline"
-                placeholder="you@example.com"
+                placeholder="nama@kampus.ac.id"
                 value={signupEmail}
                 onChangeText={setSignupEmail}
                 keyboardType="email-address"
@@ -310,9 +240,9 @@ export default function LoginScreen() {
                 autoCorrect={false}
               />
               <CustomInput
-                label="Password"
+                label="Kata sandi"
                 iconName="lock-closed-outline"
-                placeholder="At least 6 characters"
+                placeholder="Minimal 6 karakter"
                 value={signupPassword}
                 onChangeText={setSignupPassword}
                 isPassword
@@ -320,14 +250,14 @@ export default function LoginScreen() {
                 autoCorrect={false}
               />
               {notice && noticeIsError ? <Text style={styles.errorText}>{notice}</Text> : null}
-              <PrimaryButton title="Sign up" onPress={handleSignup} isLoading={busy} />
+              <PrimaryButton title="Buat akun" onPress={handleSignup} isLoading={busy} />
               <TouchableOpacity
                 style={styles.cancelButton}
                 onPress={() => setSignupOpen(false)}
                 disabled={busy}
                 accessibilityRole="button"
               >
-                <Text style={styles.cancelText}>Cancel</Text>
+                <Text style={styles.cancelText}>Batal</Text>
               </TouchableOpacity>
             </View>
           </ScrollView>
@@ -344,7 +274,10 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     flexGrow: 1,
-    paddingBottom: 20,
+    paddingBottom: 24,
+    width: "100%",
+    maxWidth: 560,
+    alignSelf: "center",
   },
   headerWrapper: {
     height: 300,
@@ -353,27 +286,15 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 40,
     borderBottomRightRadius: 40,
   },
-  topBackground: {
-    width: "100%",
-    height: "100%",
-    justifyContent: "center",
-  },
   backgroundImage: {
     resizeMode: "cover",
   },
-  overlay: {
-    position: "absolute",
-    top: 0,
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: COLORS.overlay,
-    alignItems: "center",
-    paddingTop: 60,
-  },
-  logoContainer: {
-    alignItems: "center",
+  headerOverlay: {
+    flex: 1,
     flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: COLORS.overlay,
   },
   logoImage: {
     width: 90,
@@ -392,6 +313,8 @@ const styles = StyleSheet.create({
     marginTop: -68,
     borderRadius: SIZES.cardRadius,
     padding: 24,
+    borderWidth: 1,
+    borderColor: COLORS.border,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,
@@ -402,44 +325,15 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: "bold",
     color: COLORS.textPrimary,
-    textAlign: "center",
+    textAlign: "left",
     marginBottom: 8,
   },
   subtitle: {
     fontSize: 14,
     color: COLORS.textSecondary,
-    textAlign: "center",
+    textAlign: "left",
     marginBottom: 24,
     lineHeight: 20,
-  },
-  optionsContainer: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 20,
-    minHeight: 40,
-  },
-  checkboxContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    minHeight: 44,
-    paddingRight: 8,
-  },
-  remindMeText: {
-    marginLeft: 8,
-    fontSize: 14,
-    color: COLORS.textSecondary,
-  },
-  forgotText: {
-    fontSize: 14,
-    color: COLORS.primary,
-    fontWeight: "600",
-  },
-  footerText: {
-    textAlign: "center",
-    color: COLORS.icon,
-    fontSize: 12,
-    marginTop: 20,
   },
   signupLink: {
     alignSelf: "center",
@@ -450,7 +344,6 @@ const styles = StyleSheet.create({
   signupLinkText: { color: COLORS.textSecondary, fontSize: 14 },
   signupLinkEmphasis: { color: COLORS.primary, fontWeight: "700" },
   authLoading: { marginVertical: 16 },
-  signedInText: { color: COLORS.textSecondary, textAlign: "center", marginBottom: 12 },
   successText: { color: "#188038", textAlign: "center", marginTop: 12 },
   errorText: { color: "#B3261E", textAlign: "center", marginTop: 12 },
   helpSection: {
@@ -464,6 +357,15 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "700",
     marginBottom: 8,
+  },
+  contactHelp: {
+    minHeight: 44,
+    justifyContent: "center",
+  },
+  contactHelpText: {
+    color: COLORS.primary,
+    fontSize: 14,
+    fontWeight: "600",
   },
   helpLink: {
     minHeight: 64,
