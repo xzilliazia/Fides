@@ -63,7 +63,8 @@
         {
           "defaultChannel": "default"
         }
-      ]
+      ],
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true,

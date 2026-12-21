@@ -43,7 +43,7 @@ function RootNavigator() {
   const { session, loading } = useAuth();
   const [pendingResponse, setPendingResponse] =
     useState<Notifications.NotificationResponse | null>(null);
-  const routedResponse = useRef<{ id: string; time: number } | null>(null);
+  const routedResponseId = useRef<string | null>(null);
 
   useEffect(() => {
     if (Platform.OS === "web") {
@@ -72,28 +72,24 @@ function RootNavigator() {
   }, []);
 
   useEffect(() => {
-    if (loading || !pendingResponse) {
+    if (loading || !session || !pendingResponse) {
       return;
     }
 
     const { notification, actionIdentifier } = pendingResponse;
     const responseId = `${notification.request.identifier}:${actionIdentifier}`;
-    const now = Date.now();
-    const previousResponse = routedResponse.current;
 
-    if (
-      !previousResponse ||
-      previousResponse.id !== responseId ||
-      now - previousResponse.time > 1000
-    ) {
-      routedResponse.current = { id: responseId, time: now };
-      router.push(getNotificationRoute(notification.request.content.data));
+    if (routedResponseId.current === responseId) {
+      return;
     }
+
+    routedResponseId.current = responseId;
+    router.push(getNotificationRoute(notification.request.content.data));
 
     void Notifications.clearLastNotificationResponseAsync().catch((error: unknown) => {
       console.error("Could not clear the handled notification response.", error);
     });
-  }, [loading, pendingResponse]);
+  }, [loading, session, pendingResponse]);
 
   if (loading) {
     return (
@@ -111,7 +107,7 @@ function RootNavigator() {
       <Stack.Screen name="location" />
       <Stack.Screen name="haptics" />
       <Stack.Screen name="documents" />
-      <Stack.Protected guard={!!session}>
+      <Stack.Protected guard={!!session} redirectTo="login">
         <Stack.Screen name="home" />
         <Stack.Screen name="camera" />
         <Stack.Screen name="token-storage" />
@@ -120,7 +116,7 @@ function RootNavigator() {
         <Stack.Screen name="loans" />
         <Stack.Screen name="staff-requests" />
       </Stack.Protected>
-      <Stack.Protected guard={!session}>
+      <Stack.Protected guard={!session} redirectTo="home">
         <Stack.Screen name="login" />
       </Stack.Protected>
     </Stack>

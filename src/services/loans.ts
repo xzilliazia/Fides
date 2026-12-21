@@ -13,7 +13,7 @@ const equipmentFields = "id,asset_code,name,category,description,status,created_
 const loanReminderType = "equipment_loan_due";
 
 export function isFrontOffice(session: Session | null): boolean {
-  return session?.user.app_metadata.role === "front_office";
+  return session?.user?.app_metadata?.role === "front_office";
 }
 
 async function addEquipmentDetails(

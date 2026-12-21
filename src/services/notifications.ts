@@ -1,3 +1,4 @@
+import { isRunningInExpoGo } from "expo";
 import Constants from "expo-constants";
 import * as Device from "expo-device";
 import * as Notifications from "expo-notifications";
@@ -29,13 +30,13 @@ export async function requestNotificationPermissionAsync(): Promise<void> {
     throw new Error("Notifikasi perangkat hanya tersedia di aplikasi iOS dan Android.");
   }
 
-  if (Platform.OS === "android") {
+  // shortcut: Expo Go Android SDK 58 lacks Kotlin NotificationsChannelsProvider, custom channel runs on dev/release build
+  if (Platform.OS === "android" && !isRunningInExpoGo()) {
     await Notifications.setNotificationChannelAsync("default", {
       name: "Notifikasi Fides",
       importance: AndroidImportance.MAX,
       vibrationPattern: [0, 250, 250, 250],
       lightColor: "#0066FF",
-      sound: "default",
     });
   }
 
@@ -52,6 +53,11 @@ export async function requestNotificationPermissionAsync(): Promise<void> {
 export async function registerForPushNotificationsAsync(): Promise<string> {
   if (!Device.isDevice) {
     throw new Error("Registrasi push perlu perangkat fisik.");
+  }
+  if (Platform.OS === "android" && isRunningInExpoGo()) {
+    throw new Error(
+      "Push remote tidak tersedia di Expo Go Android. Gunakan development build Fides.",
+    );
   }
 
   const projectId =
