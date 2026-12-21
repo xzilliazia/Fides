@@ -1,3 +1,5 @@
+import * as Notifications from "expo-notifications";
+import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   Alert,
@@ -8,27 +10,48 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import * as Notifications from "expo-notifications";
-import { useRouter } from "expo-router";
 import PrimaryButton from "../components/PrimaryButton";
 import { COLORS, SIZES } from "../constants/theme";
 import { requestNotificationPermissionAsync } from "../services/notifications";
 
 const moduleTag = "module6";
+const DEMO_DELAY_SECONDS = 10;
+// Ubah jam (0-23) dan menit (0-59) di bawah ini untuk mengatur jadwal notifikasi
+const SCHEDULED_HOUR = 8;
+const SCHEDULED_MINUTE = 14;
+const CLOCK_PAD_LENGTH = 2;
+
+/** Memformat angka jam dan menit menjadi teks HH:mm. */
+function formatClockTime(hour: number, minute: number): string {
+  const paddedHour = String(hour).padStart(CLOCK_PAD_LENGTH, "0");
+  const paddedMinute = String(minute).padStart(CLOCK_PAD_LENGTH, "0");
+  return `${paddedHour}:${paddedMinute}`;
+}
 
 export default function LocalNotificationsScreen() {
   const router = useRouter();
-  const [scheduled, setScheduled] = useState<Notifications.NotificationRequest[]>([]);
+  const [scheduled, setScheduled] = useState<
+    Notifications.NotificationRequest[]
+  >([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const scheduledClockLabel = formatClockTime(SCHEDULED_HOUR, SCHEDULED_MINUTE);
 
   async function refreshScheduledNotifications() {
     try {
       const requests = await Notifications.getAllScheduledNotificationsAsync();
-      setScheduled(requests.filter((request) => request.content.data?.module === moduleTag));
+      setScheduled(
+        requests.filter(
+          (request) => request.content.data?.module === moduleTag,
+        ),
+      );
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Jadwal notifikasi gagal dimuat.");
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Jadwal notifikasi gagal dimuat.",
+      );
     }
   }
 
@@ -38,12 +61,20 @@ export default function LocalNotificationsScreen() {
     void Notifications.getAllScheduledNotificationsAsync()
       .then((requests) => {
         if (active) {
-          setScheduled(requests.filter((request) => request.content.data?.module === moduleTag));
+          setScheduled(
+            requests.filter(
+              (request) => request.content.data?.module === moduleTag,
+            ),
+          );
         }
       })
       .catch((reason: unknown) => {
         if (active) {
-          setError(reason instanceof Error ? reason.message : "Jadwal notifikasi gagal dimuat.");
+          setError(
+            reason instanceof Error
+              ? reason.message
+              : "Jadwal notifikasi gagal dimuat.",
+          );
         }
       });
 
@@ -52,7 +83,13 @@ export default function LocalNotificationsScreen() {
     };
   }, []);
 
-  async function scheduleNotification(seconds: number | null) {
+  /** Meminta izin, mengirim/menjadwalkan notifikasi lokal, lalu memuat ulang daftar jadwal. */
+  async function submitNotificationSchedule(
+    title: string,
+    body: string,
+    trigger: Notifications.NotificationTriggerInput,
+    successMessage: string,
+  ) {
     setBusy(true);
     setMessage("");
     setError("");
@@ -61,28 +98,61 @@ export default function LocalNotificationsScreen() {
       await requestNotificationPermissionAsync();
       await Notifications.scheduleNotificationAsync({
         content: {
-          title: seconds === null ? "Fides siap digunakan" : "Pengingat Fides",
-          body: seconds === null
-            ? "Notifikasi lokal berhasil ditampilkan."
-            : "Ini pengingat terjadwal untuk demo Module 6.",
+          title,
+          body,
           sound: "default",
           data: { module: moduleTag, screen: "/local" },
         },
-        trigger: seconds === null
-          ? null
-          : {
-              type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-              seconds,
-            },
+        trigger,
       });
-
-      setMessage(seconds === null ? "Notifikasi langsung dikirim." : "Pengingat dijadwalkan.");
+      setMessage(successMessage);
       await refreshScheduledNotifications();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Notifikasi gagal dijadwalkan.");
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Notifikasi gagal dijadwalkan.",
+      );
     } finally {
       setBusy(false);
     }
+  }
+
+  /** Mengirim notifikasi lokal secara langsung tanpa penundaan. */
+  function sendImmediateNotification() {
+    return submitNotificationSchedule(
+      "Fides siap digunakan",
+      "Notifikasi lokal berhasil ditampilkan.",
+      null,
+      "Notifikasi langsung dikirim.",
+    );
+  }
+
+  /** Menjadwalkan notifikasi lokal dengan jeda detik demo. */
+  function scheduleIntervalNotification(delaySeconds: number) {
+    return submitNotificationSchedule(
+      "Pengingat Fides",
+      "Ini pengingat terjadwal untuk demo Module 6.",
+      {
+        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+        seconds: delaySeconds,
+      },
+      "Pengingat dijadwalkan.",
+    );
+  }
+
+  /** Menjadwalkan notifikasi lokal harian pada jam dan menit dari konstanta kode. */
+  function scheduleConfiguredClockNotification() {
+    return submitNotificationSchedule(
+      `Pengingat Fides (${scheduledClockLabel})`,
+      `Ini pengingat terjadwal setiap pukul ${scheduledClockLabel}.`,
+      {
+        type: Notifications.SchedulableTriggerInputTypes.DAILY,
+        hour: SCHEDULED_HOUR,
+        minute: SCHEDULED_MINUTE,
+      },
+      `Pengingat dijadwalkan pukul ${scheduledClockLabel}.`,
+    );
   }
 
   async function cancelReminder(identifier: string) {
@@ -95,7 +165,11 @@ export default function LocalNotificationsScreen() {
       setMessage("Pengingat dibatalkan.");
       await refreshScheduledNotifications();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Pengingat gagal dibatalkan.");
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Pengingat gagal dibatalkan.",
+      );
     } finally {
       setBusy(false);
     }
@@ -132,7 +206,11 @@ export default function LocalNotificationsScreen() {
       setMessage(`${scheduled.length} pengingat demo dibatalkan.`);
       await refreshScheduledNotifications();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Pengingat gagal dibatalkan.");
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : "Pengingat gagal dibatalkan.",
+      );
     } finally {
       setBusy(false);
     }
@@ -141,23 +219,34 @@ export default function LocalNotificationsScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.content}>
-        <TouchableOpacity onPress={() => router.back()} accessibilityRole="button">
+        <TouchableOpacity
+          onPress={() => router.back()}
+          accessibilityRole="button"
+        >
           <Text style={styles.back}>‹ Kembali</Text>
         </TouchableOpacity>
         <Text style={styles.title}>Notifikasi Lokal</Text>
         <Text style={styles.description}>
-          Uji notifikasi langsung, jadwalkan pengingat 10 detik, lalu batalkan berdasarkan ID.
+          Uji notifikasi langsung, jadwalkan pengingat 10 detik, lalu batalkan
+          berdasarkan ID.
         </Text>
 
         <View style={styles.actions}>
           <PrimaryButton
             title="Kirim sekarang"
-            onPress={() => void scheduleNotification(null)}
+            onPress={() => void sendImmediateNotification()}
             disabled={busy}
           />
           <PrimaryButton
-            title="Jadwalkan 10 detik"
-            onPress={() => void scheduleNotification(10)}
+            title={`Jadwalkan ${DEMO_DELAY_SECONDS} detik`}
+            onPress={() =>
+              void scheduleIntervalNotification(DEMO_DELAY_SECONDS)
+            }
+            disabled={busy}
+          />
+          <PrimaryButton
+            title={`Jadwalkan pukul ${scheduledClockLabel}`}
+            onPress={() => void scheduleConfiguredClockNotification()}
             disabled={busy}
           />
         </View>
@@ -214,7 +303,12 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, padding: 24 },
   back: { color: COLORS.primary, fontSize: 16, marginBottom: 24 },
   title: { color: COLORS.textPrimary, fontSize: 24, fontWeight: "700" },
-  description: { color: COLORS.textSecondary, fontSize: 15, lineHeight: 22, marginTop: 10 },
+  description: {
+    color: COLORS.textSecondary,
+    fontSize: 15,
+    lineHeight: 22,
+    marginTop: 10,
+  },
   actions: { gap: 12, marginTop: 24 },
   message: { color: COLORS.primary, textAlign: "center", marginTop: 16 },
   error: { color: "#B42318", textAlign: "center", marginTop: 16 },
