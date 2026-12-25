@@ -6,13 +6,13 @@ import {
   ActivityIndicator,
   Alert,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import PrimaryButton from "../components/PrimaryButton";
 import { COLORS, SIZES } from "../constants/theme";
 import { authenticateLocally } from "../services/localAuthentication";
@@ -134,7 +134,7 @@ export default function TokenStorageScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Pressable
           style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}

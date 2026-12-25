@@ -63,6 +63,14 @@
         {
           "defaultChannel": "default"
         }
+      ],
+      "expo-status-bar",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Izinkan Fides mengakses galeri untuk memilih foto profil.",
+          "microphonePermission": false
+        }
       ]
     ],
     "experiments": {

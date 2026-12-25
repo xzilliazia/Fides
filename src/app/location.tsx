@@ -1,6 +1,7 @@
 
 import { useState } from "react";
-import { ActivityIndicator, SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import * as Location from "expo-location";
 import { COLORS, SIZES } from "../constants/theme";
 
@@ -31,7 +32,7 @@ export default function LocationScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
       <View style={styles.content}>
         <Text style={styles.title}>Lokasi kampus</Text>
         <Text style={styles.description}>Lihat koordinat perangkat untuk keperluan check-in. Lokasi hanya ditampilkan, tidak disimpan.</Text>

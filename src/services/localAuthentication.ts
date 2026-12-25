@@ -1,6 +1,15 @@
 import * as LocalAuthentication from "expo-local-authentication";
 import { Platform } from "react-native";
 
+export async function isBiometricAvailable(): Promise<boolean> {
+  if (Platform.OS === "web") return false;
+  const [hasHardware, isEnrolled] = await Promise.all([
+    LocalAuthentication.hasHardwareAsync(),
+    LocalAuthentication.isEnrolledAsync(),
+  ]);
+  return hasHardware && isEnrolled;
+}
+
 export async function authenticateLocally(promptMessage: string): Promise<void> {
   if (Platform.OS === "web") {
     throw new Error("Autentikasi biometrik hanya tersedia di iOS dan Android.");
