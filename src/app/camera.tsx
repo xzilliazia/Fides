@@ -7,12 +7,12 @@ import {
   ActivityIndicator,
   Linking,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { COLORS, SIZES } from "../constants/theme";
 import PrimaryButton from "../components/PrimaryButton";
 import { useAuth } from "../context/AuthContext";
@@ -132,7 +132,7 @@ export default function CameraScreen() {
 
   if (!permission) {
     return (
-      <SafeAreaView style={styles.centered}>
+      <SafeAreaView style={styles.centered} edges={["top", "left", "right"]}>
         <ActivityIndicator color={COLORS.primary} />
         <Text style={styles.permissionText}>Memeriksa izin kamera...</Text>
       </SafeAreaView>
@@ -141,7 +141,7 @@ export default function CameraScreen() {
 
   if (!permission.granted) {
     return (
-      <SafeAreaView style={styles.centered}>
+      <SafeAreaView style={styles.centered} edges={["top", "left", "right"]}>
         <Pressable
           style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
           onPress={() => router.back()}
@@ -176,7 +176,7 @@ export default function CameraScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
       <View style={styles.header}>
         <Pressable
           style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}

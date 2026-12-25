@@ -1,13 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, type Href } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
   ImageBackground,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   ScrollView,
   SafeAreaView,
   StyleSheet,
@@ -47,13 +44,51 @@ export default function LoginScreen() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [signupOpen, setSignupOpen] = useState(false);
-  const [signupEmail, setSignupEmail] = useState("");
-  const [signupPassword, setSignupPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [biometricAvailable, setBiometricAvailable] = useState(false);
   const [notice, setNotice] = useState("");
   const [noticeIsError, setNoticeIsError] = useState(false);
-  const { loading: authLoading, configError, signIn, signUp } = useAuth();
+  const {
+    session,
+    locked,
+    biometricLoginEnabled,
+    loading: authLoading,
+    configError,
+    signIn,
+    signInWithBiometric,
+    hasStoredSession,
+  } = useAuth();
+
+  useEffect(() => {
+    let active = true;
+    void hasStoredSession()
+      .then((available) => {
+        if (active) setBiometricAvailable(available);
+      })
+      .catch(() => {
+        if (active) setBiometricAvailable(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [session, locked, biometricLoginEnabled, hasStoredSession]);
+
+  const handleBiometricLogin = async () => {
+    setNotice("");
+    setBusy(true);
+    try {
+      await signInWithBiometric();
+      setNotice("Berhasil masuk.");
+      setNoticeIsError(false);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Autentikasi biometrik gagal.");
+      setNoticeIsError(true);
+      const stillAvailable = await hasStoredSession();
+      setBiometricAvailable(stillAvailable);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleLogin = async () => {
     setNotice("");
@@ -69,35 +104,6 @@ export default function LoginScreen() {
       setNoticeIsError(false);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Gagal masuk.");
-      setNoticeIsError(true);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleSignup = async () => {
-    setNotice("");
-    if (!signupEmail.trim() || !signupPassword) {
-      setNotice("Masukkan email dan kata sandi untuk membuat akun.");
-      setNoticeIsError(true);
-      return;
-    }
-    if (signupPassword.length < 6) {
-      setNotice("Kata sandi minimal 6 karakter.");
-      setNoticeIsError(true);
-      return;
-    }
-    setBusy(true);
-    try {
-      const { needsEmailConfirmation } = await signUp(signupEmail.trim(), signupPassword);
-      setSignupOpen(false);
-      setSignupPassword("");
-      setNotice(needsEmailConfirmation
-        ? "Akun dibuat. Periksa email untuk konfirmasi sebelum masuk."
-        : "Akun berhasil dibuat dan Anda sudah masuk.");
-      setNoticeIsError(false);
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Gagal membuat akun.");
       setNoticeIsError(true);
     } finally {
       setBusy(false);
@@ -161,11 +167,23 @@ export default function LoginScreen() {
           ) : (
             <>
               <PrimaryButton title="Masuk" onPress={handleLogin} isLoading={busy} />
+              {biometricAvailable ? (
+                <TouchableOpacity
+                  style={styles.biometricButton}
+                  onPress={() => void handleBiometricLogin()}
+                  disabled={busy}
+                  accessibilityRole="button"
+                  accessibilityLabel="Masuk dengan biometrik"
+                >
+                  <Ionicons name="finger-print-outline" size={20} color={COLORS.primary} />
+                  <Text style={styles.biometricText}>Masuk dengan biometrik</Text>
+                </TouchableOpacity>
+              ) : null}
               <TouchableOpacity
                 style={styles.signupLink}
                 onPress={() => {
                   setNotice("");
-                  setSignupOpen(true);
+                  router.push("/register" as Href);
                 }}
                 accessibilityRole="button"
               >
@@ -209,60 +227,6 @@ export default function LoginScreen() {
           </View>
         </View>
       </ScrollView>
-
-      <Modal
-        visible={signupOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setSignupOpen(false)}
-      >
-        <KeyboardAvoidingView
-          style={styles.modalBackdrop}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-        >
-          <ScrollView
-            contentContainerStyle={styles.modalScrollContent}
-            keyboardShouldPersistTaps="handled"
-          >
-            <View style={styles.modalCard}>
-              <Text style={styles.modalTitle}>Buat akun</Text>
-              <Text style={styles.modalSubtitle}>
-                Gunakan email kampus untuk membuat akun Fides.
-              </Text>
-              <CustomInput
-                label="Email kampus"
-                iconName="mail-outline"
-                placeholder="nama@kampus.ac.id"
-                value={signupEmail}
-                onChangeText={setSignupEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-              <CustomInput
-                label="Kata sandi"
-                iconName="lock-closed-outline"
-                placeholder="Minimal 6 karakter"
-                value={signupPassword}
-                onChangeText={setSignupPassword}
-                isPassword
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-              {notice && noticeIsError ? <Text style={styles.errorText}>{notice}</Text> : null}
-              <PrimaryButton title="Buat akun" onPress={handleSignup} isLoading={busy} />
-              <TouchableOpacity
-                style={styles.cancelButton}
-                onPress={() => setSignupOpen(false)}
-                disabled={busy}
-                accessibilityRole="button"
-              >
-                <Text style={styles.cancelText}>Batal</Text>
-              </TouchableOpacity>
-            </View>
-          </ScrollView>
-        </KeyboardAvoidingView>
-      </Modal>
     </SafeAreaView>
   );
 }
@@ -341,6 +305,22 @@ const styles = StyleSheet.create({
     minHeight: 48,
     justifyContent: "center",
   },
+  biometricButton: {
+    minHeight: 48,
+    marginTop: 12,
+    borderRadius: SIZES.radius,
+    borderWidth: 1,
+    borderColor: COLORS.primary,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  biometricText: {
+    color: COLORS.primary,
+    fontSize: 15,
+    fontWeight: "700",
+  },
   signupLinkText: { color: COLORS.textSecondary, fontSize: 14 },
   signupLinkEmphasis: { color: COLORS.primary, fontWeight: "700" },
   authLoading: { marginVertical: 16 },
@@ -398,40 +378,4 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 3,
   },
-  modalBackdrop: {
-    flex: 1,
-    justifyContent: "center",
-    backgroundColor: "rgba(0,0,0,0.45)",
-  },
-  modalScrollContent: {
-    flexGrow: 1,
-    justifyContent: "center",
-    padding: 24,
-  },
-  modalCard: {
-    backgroundColor: COLORS.card,
-    borderRadius: SIZES.cardRadius,
-    padding: 24,
-  },
-  modalTitle: {
-    color: COLORS.textPrimary,
-    fontSize: 22,
-    fontWeight: "bold",
-    textAlign: "center",
-  },
-  modalSubtitle: {
-    color: COLORS.textSecondary,
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: "center",
-    marginTop: 8,
-    marginBottom: 20,
-  },
-  cancelButton: {
-    alignItems: "center",
-    justifyContent: "center",
-    minHeight: 48,
-    marginTop: 4,
-  },
-  cancelText: { color: COLORS.textSecondary, fontWeight: "600" },
 });

@@ -1,18 +1,25 @@
 import { Ionicons } from "@expo/vector-icons";
+import { Image as ExpoImage } from "expo-image";
 import { useRouter, type Href } from "expo-router";
 import { useState } from "react";
 import {
   Image,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import ProfileMenu from "../components/ProfileMenu";
 import { COLORS, SIZES } from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
 import { isFrontOffice } from "../services/loans";
+import { getUserAvatarUrl, getUserDisplayName } from "../services/userProfile";
+
+const TOP_BAR_HEIGHT = 64;
+const HEADER_EXTRA_TOP_PADDING = 8;
+const MENU_ANCHOR_GAP = 4;
 
 const utilityLinks: {
   id: string;
@@ -53,37 +60,46 @@ const utilityLinks: {
 
 export default function HomeScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { session, signOut } = useAuth();
   const frontOffice = isFrontOffice(session);
   const [toolsOpen, setToolsOpen] = useState(false);
-  const [signOutBusy, setSignOutBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
 
-  const metadataName = [
-    session?.user.user_metadata?.full_name,
-    session?.user.user_metadata?.name,
-  ].find(
-    (value): value is string =>
-      typeof value === "string" && value.trim().length > 0,
-  );
-  const emailName = session?.user.email?.split("@")[0]?.replace(/[._-]+/g, " ").trim();
-  const displayName = metadataName?.trim() || emailName || "Pengguna";
+  const displayName = getUserDisplayName(session);
+  const avatarUrl = getUserAvatarUrl(session);
+  const showAvatarImage = Boolean(avatarUrl) && failedAvatarUrl !== avatarUrl;
+  const menuTopOffset = insets.top + HEADER_EXTRA_TOP_PADDING + TOP_BAR_HEIGHT + MENU_ANCHOR_GAP;
 
-  async function handleSignOut() {
-    setSignOutBusy(true);
-    setError("");
+  async function handleLogout() {
+    setLoggingOut(true);
+    setLogoutError("");
     try {
       await signOut();
+      setMenuOpen(false);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Gagal keluar dari akun.");
+      setLogoutError(reason instanceof Error ? reason.message : "Gagal keluar dari akun.");
     } finally {
-      setSignOutBusy(false);
+      setLoggingOut(false);
     }
   }
 
+  function toggleProfileMenu() {
+    setLogoutError("");
+    setMenuOpen((open) => !open);
+  }
+
+  function handleOpenProfile() {
+    setMenuOpen(false);
+    router.push("/profile" as Href);
+  }
+
   return (
-    <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.content}>
+    <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
+      <View style={styles.headerShell}>
         <View style={styles.topBar}>
           <Image
             source={require("../../assets/images/logo-fides.png")}
@@ -92,16 +108,30 @@ export default function HomeScreen() {
             accessibilityLabel="Logo Fides"
           />
           <Pressable
-            style={({ pressed }) => [styles.signOutButton, pressed && styles.pressed]}
-            onPress={() => void handleSignOut()}
-            disabled={signOutBusy}
+            style={({ pressed }) => [styles.profileButton, pressed && styles.pressed]}
+            onPress={toggleProfileMenu}
             accessibilityRole="button"
-            accessibilityLabel="Keluar dari akun"
+            accessibilityLabel="Buka menu Profile"
           >
-            <Ionicons name="log-out-outline" size={20} color={COLORS.primary} />
-            <Text style={styles.signOutText}>{signOutBusy ? "Keluar..." : "Keluar"}</Text>
+            {showAvatarImage && avatarUrl ? (
+              <ExpoImage
+                key={avatarUrl}
+                source={{ uri: avatarUrl }}
+                style={styles.profileAvatar}
+                contentFit="cover"
+                cachePolicy="none"
+                onError={() => setFailedAvatarUrl(avatarUrl)}
+                accessibilityLabel="Foto profil"
+              />
+            ) : (
+              <Ionicons name="person-circle-outline" size={24} color={COLORS.primary} />
+            )}
+            <Text style={styles.profileButtonText}>Profile</Text>
           </Pressable>
         </View>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.content}>
 
         <View style={styles.hero}>
           <Text style={styles.greeting}>Halo, {displayName}.</Text>
@@ -186,9 +216,18 @@ export default function HomeScreen() {
               ))}
             </View>
           ) : null}
-          {error ? <Text style={styles.error}>{error}</Text> : null}
         </View>
       </ScrollView>
+
+      <ProfileMenu
+        visible={menuOpen}
+        topOffset={menuTopOffset}
+        loggingOut={loggingOut}
+        logoutError={logoutError}
+        onClose={() => setMenuOpen(false)}
+        onOpenProfile={handleOpenProfile}
+        onLogout={() => void handleLogout()}
+      />
     </SafeAreaView>
   );
 }
@@ -234,29 +273,41 @@ const styles = StyleSheet.create({
     maxWidth: 560,
     alignSelf: "center",
   },
+  headerShell: {
+    backgroundColor: COLORS.card,
+    paddingTop: HEADER_EXTRA_TOP_PADDING,
+  },
   topBar: {
-    height: 64,
+    height: TOP_BAR_HEIGHT,
+    width: "100%",
+    maxWidth: 560,
+    alignSelf: "center",
     paddingHorizontal: 24,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: COLORS.card,
   },
   logo: {
     width: 40,
     height: 40,
   },
-  signOutButton: {
+  profileButton: {
     minHeight: 48,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     paddingHorizontal: 8,
   },
-  signOutText: {
+  profileButtonText: {
     color: COLORS.primary,
     fontSize: 14,
     fontWeight: "600",
+  },
+  profileAvatar: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: "#EAF2FF",
   },
   hero: {
     paddingHorizontal: 24,
@@ -390,10 +441,6 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     fontSize: 12,
     lineHeight: 16,
-  },
-  error: {
-    color: "#B3261E",
-    marginTop: 12,
   },
   pressed: {
     opacity: 0.78,

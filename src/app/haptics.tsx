@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import { COLORS, SIZES } from "../constants/theme";
 
@@ -16,7 +17,7 @@ export default function HapticsScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
       <View style={styles.content}>
         <Text style={styles.title}>Uji haptik</Text>
         <Text style={styles.description}>Getaran singkat memberi konfirmasi saat fitur check-in digunakan.</Text>

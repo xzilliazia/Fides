@@ -7,6 +7,7 @@ import { router, Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "../context/AuthContext";
 import { getNotificationRoute } from "../services/notifications";
 
@@ -33,14 +34,16 @@ export default function RootLayout() {
   }
 
   return (
-    <AuthProvider>
-      <RootNavigator />
-    </AuthProvider>
+    <SafeAreaProvider>
+      <AuthProvider>
+        <RootNavigator />
+      </AuthProvider>
+    </SafeAreaProvider>
   );
 }
 
 function RootNavigator() {
-  const { session, loading } = useAuth();
+  const { session, locked, loading } = useAuth();
   const [pendingResponse, setPendingResponse] =
     useState<Notifications.NotificationResponse | null>(null);
   const routedResponseId = useRef<string | null>(null);
@@ -72,7 +75,7 @@ function RootNavigator() {
   }, []);
 
   useEffect(() => {
-    if (loading || !session || !pendingResponse) {
+    if (loading || !session || locked || !pendingResponse) {
       return;
     }
 
@@ -89,7 +92,7 @@ function RootNavigator() {
     void Notifications.clearLastNotificationResponseAsync().catch((error: unknown) => {
       console.error("Could not clear the handled notification response.", error);
     });
-  }, [loading, session, pendingResponse]);
+  }, [loading, session, locked, pendingResponse]);
 
   if (loading) {
     return (
@@ -107,8 +110,9 @@ function RootNavigator() {
       <Stack.Screen name="location" />
       <Stack.Screen name="haptics" />
       <Stack.Screen name="documents" />
-      <Stack.Protected guard={!!session} redirectTo="login">
+      <Stack.Protected guard={!!session && !locked} redirectTo="login">
         <Stack.Screen name="home" />
+        <Stack.Screen name="profile" />
         <Stack.Screen name="camera" />
         <Stack.Screen name="token-storage" />
         <Stack.Screen name="local" />
@@ -116,8 +120,9 @@ function RootNavigator() {
         <Stack.Screen name="loans" />
         <Stack.Screen name="staff-requests" />
       </Stack.Protected>
-      <Stack.Protected guard={!session} redirectTo="home">
+      <Stack.Protected guard={!session || locked} redirectTo="home">
         <Stack.Screen name="login" />
+        <Stack.Screen name="register" />
       </Stack.Protected>
     </Stack>
   );

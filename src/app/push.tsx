@@ -2,13 +2,13 @@ import { useEffect, useState } from "react";
 import {
   Platform,
   Linking,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import * as Clipboard from "expo-clipboard";
 import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
@@ -77,7 +77,7 @@ export default function PushNotificationsScreen() {
   const notificationContent = lastNotification?.request.content;
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
       <ScrollView contentContainerStyle={styles.content}>
         <TouchableOpacity onPress={() => router.back()} accessibilityRole="button">
           <Text style={styles.back}>‹ Kembali</Text>
