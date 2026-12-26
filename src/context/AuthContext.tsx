@@ -47,6 +47,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [configError, setConfigError] = useState<string | null>(null);
   // Keeps the latest biometric preference accessible inside auth event callbacks.
   const biometricEnabledRef = useRef(false);
+  // Prevents onAuthStateChange from clearing loading before initial biometric lock state is resolved.
+  const bootstrappedRef = useRef(false);
 
   useEffect(() => {
     biometricEnabledRef.current = biometricLoginEnabled;
@@ -68,7 +70,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     const { data: { subscription } } = client.auth.onAuthStateChange((event, nextSession) => {
-      if (event === "INITIAL_SESSION") return;
+      if (event === "INITIAL_SESSION" || !bootstrappedRef.current) return;
       if (active) {
         setSession(nextSession);
         if (!nextSession) {
@@ -145,9 +147,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
-      if (active) setLoading(false);
+      if (active) {
+        bootstrappedRef.current = true;
+        setLoading(false);
+      }
     })().catch((error: unknown) => {
       if (!active) return;
+      bootstrappedRef.current = true;
       setConfigError(error instanceof Error ? error.message : "Could not restore the session.");
       setLoading(false);
     });
