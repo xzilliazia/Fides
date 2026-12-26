@@ -219,7 +219,7 @@ Terima kasih kepada seluruh kontributor yang telah membangun dan mengembangkan *
       <sub>Lead Developer &amp; Architecture</sub>
       <br /><br />
       <a href="https://github.com/xzilliazia">
-        <img src="https://img.shields.io/badge/GitHub-xzilliazia-0F172A?style=flat-square&logo=github&logoColor=white" alt="GitHub xzilliazia" />
+        <img src="https://img.shields.io/badge/GitHub-xzilliazia-0D47A1?style=flat-square&logo=github&logoColor=white" alt="GitHub xzilliazia" />
       </a>
     </td>
     <td align="center" width="210">
