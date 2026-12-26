@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, useRouter, type Href } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -16,8 +16,13 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { COLORS, SIZES } from "../constants/theme";
 import PrimaryButton from "../components/PrimaryButton";
 import { useAuth } from "../context/AuthContext";
-import { authenticateLocally } from "../services/localAuthentication";
-import { getEquipmentByCode, requestEquipmentLoan } from "../services/loans";
+import {
+  triggerErrorHaptic,
+  triggerSelectionHaptic,
+  triggerSuccessHaptic,
+  triggerWarningHaptic,
+} from "../services/haptics";
+import { getEquipmentByCode } from "../services/loans";
 import type { EquipmentRow } from "../services/database.types";
 
 type ScannedCode = Pick<BarcodeScanningResult, "data" | "type">;
@@ -29,7 +34,6 @@ export default function CameraScreen() {
   const [scanResult, setScanResult] = useState<ScannedCode | null>(null);
   const [equipment, setEquipment] = useState<EquipmentRow | null>(null);
   const [lookupBusy, setLookupBusy] = useState(false);
-  const [loanBusy, setLoanBusy] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraActive, setCameraActive] = useState(true);
   const [torchEnabled, setTorchEnabled] = useState(false);
@@ -52,6 +56,7 @@ export default function CameraScreen() {
   function handleBarcodeScanned(result: BarcodeScanningResult) {
     if (scanLocked.current || !result.data.trim()) return;
     scanLocked.current = true;
+    void triggerSelectionHaptic();
     const attempt = lookupAttempt.current + 1;
     lookupAttempt.current = attempt;
     setScanResult({ data: result.data, type: result.type });
@@ -67,9 +72,15 @@ export default function CameraScreen() {
       const result = await getEquipmentByCode(code);
       if (lookupAttempt.current !== attempt) return;
       setEquipment(result);
-      if (!result) setMessage("Kode ini belum terdaftar sebagai alat.");
+      if (result) {
+        void triggerSuccessHaptic();
+      } else {
+        void triggerWarningHaptic();
+        setMessage("Kode ini belum terdaftar sebagai alat.");
+      }
     } catch (reason) {
       if (lookupAttempt.current === attempt) {
+        void triggerErrorHaptic();
         setError(reason instanceof Error ? reason.message : "Data alat gagal dimuat.");
       }
     } finally {
@@ -87,20 +98,16 @@ export default function CameraScreen() {
     setError("");
   }
 
-  async function handleLoanRequest() {
+  function handleLoanRequest() {
     if (!equipment || !session) return;
-    setLoanBusy(true);
-    setError("");
-    setMessage("");
-    try {
-      await authenticateLocally("Konfirmasi permintaan peminjaman");
-      await requestEquipmentLoan(equipment.asset_code);
-      setMessage("Permintaan terkirim. Tunggu persetujuan Front Office.");
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Permintaan peminjaman gagal.");
-    } finally {
-      setLoanBusy(false);
-    }
+    router.push({
+      pathname: "/equipment-loan-form",
+      params: {
+        assetCode: equipment.asset_code,
+        name: equipment.name,
+        category: equipment.category ?? "",
+      },
+    } as unknown as Href);
   }
 
   async function enableCamera() {
@@ -273,10 +280,8 @@ export default function CameraScreen() {
                 </Text>
                 {equipment.status === "available" ? (
                   <PrimaryButton
-                    title={loanBusy ? "Mengirim permintaan..." : "Ajukan peminjaman"}
-                    onPress={() => void handleLoanRequest()}
-                    disabled={loanBusy}
-                    isLoading={loanBusy}
+                    title="Ajukan peminjaman"
+                    onPress={handleLoanRequest}
                     style={styles.loanButton}
                   />
                 ) : null}

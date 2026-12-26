@@ -1,87 +1,202 @@
-# Fides
+<p align="center">
+  <img src="docs/assets/fides-banner.svg" alt="Fides - Laboratory Equipment & Room Management" width="100%" />
+</p>
 
-Fides is a mobile prototype for laboratory equipment access and reservation workflows.
+<p align="center">
+  <img src="assets/images/logo-fides.png" alt="Logo Fides" width="68" />
+</p>
 
-## Get started
+<p align="center">
+  <strong>Aplikasi mobile manajemen peminjaman alat dan ruang laboratorium berbasis QR, biometrik, dan Supabase RLS.</strong>
+</p>
 
-1. Install dependencies
+<p align="center">
+  <img src="https://img.shields.io/badge/Expo-~58.1.4-000020?style=flat-square&logo=expo&logoColor=white" alt="Expo ~58.1.4" />
+  <img src="https://img.shields.io/badge/React%20Native-0.88.2-61DAFB?style=flat-square&logo=react&logoColor=0F172A" alt="React Native 0.88.2" />
+  <img src="https://img.shields.io/badge/TypeScript-~6.0.3-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/Supabase-Auth%20%7C%20RLS%20%7C%20Storage-3ECF8E?style=flat-square&logo=supabase&logoColor=0F172A" alt="Supabase" />
+  <img src="https://img.shields.io/badge/Jest-9%2F9%20Suites%20Passed-16A34A?style=flat-square&logo=jest&logoColor=white" alt="Jest Tests" />
+</p>
 
-   ```bash
-   npm install
-   ```
+---
 
-2. Start the app
+## Tentang Fides
 
-   ```bash
-   npx expo start
-   ```
+**Fides** adalah aplikasi mobile lintas platform (Android, iOS, Web) yang dibangun dengan **Expo Router** dan **Supabase** untuk mengelola operasional peminjaman inventaris dan ruang laboratorium secara nyata:
 
-In the output, you'll find options to open the app in a
+- Pemisahan penuh antara tampilan **Peminjam (User)** dan **Dashboard Admin**.
+- Validasi transaksi melalui **Row-Level Security (RLS)** dan fungsi **PostgreSQL RPC (`security definer`)**.
+- Autentikasi aman dengan penyimpanan sesi di **SecureStore** serta konfirmasi **Biometrik** (Sidik Jari / Face ID).
+- Generator **Label QR** siap cetak ukuran A4 langsung dari perangkat Admin.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+---
 
-This project uses [Expo Router](https://docs.expo.dev/router/introduction) with routes in `src/app`.
+## Fitur Berdasarkan Role
 
-## Main features
+### Peminjam (User Default)
 
-- **QR/barcode scanner:** Scan an equipment label to view its record and request a loan. Scanned links are never opened automatically.
-- **Equipment loans:** Borrowers can track requests and due dates. Front Office approves loans, sets the seven-day due date, and confirms physical returns.
-- **Local authentication:** Fingerprint or Face ID gates sensitive loan actions and access to SecureStore. Token fields stay masked.
-- **Device tools:** Location, document picker, haptic feedback, and push-notification test are grouped under **Fitur lainnya**.
+| Fitur | Deskripsi |
+| --- | --- |
+| **Pindai Alat (QR/Barcode)** | Scan label alat dengan kamera, lihat status ketersediaan, lalu lanjut ke form detail peminjaman. Tautan dari QR tidak pernah dibuka otomatis. |
+| **Form Peminjaman Alat** | Wajib memilih keperluan dari **28 opsi standar** (dengan pencarian), tanggal rencana kembali (**maks. 2 hari**), catatan opsional, dan konfirmasi biometrik. |
+| **Pinjam Lab (Tanpa QR)** | Pilih hari (**Senin–Minggu**), lihat 3 ruang (**LAB A/B**, **LAB C/D**, **LAB E/F**) dengan **14 slot jam**, slot `approved` otomatis terkunci (`Terpinjam`), dan form perpanjangan multi-slot. |
+| **Daftar Alat (Katalog)** | Daftar seluruh alat (`Semua` / `Tersedia` / `Dipinjam`) lengkap dengan foto, deskripsi, dan pencarian. |
+| **Peminjaman Saya** | Tab terpisah **Alat** dan **Ruang Lab**, status persetujuan, pengajuan pengembalian, serta pengingat jatuh tempo lokal. |
+| **Dokumen Lab** | Akses dan unduh SOP, panduan, dan dokumen praktikum resmi dari Supabase Storage. |
+| **Notifikasi & Profil** | Riwayat notifikasi 24 jam, upload foto profil, nama identitas, dan pengaturan login biometrik. |
 
-## Supabase equipment setup
+### Admin (`app_metadata.role = "admin"`)
 
-1. Apply `supabase/migrations/20261219143000_equipment_loan_workflow.sql` to the Supabase project.
-2. Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.env`.
-3. Add real equipment rows to `public.equipment`. Each `asset_code` must exactly match the QR/barcode value; do not add sample inventory as production data.
-4. Assign Front Office access through Supabase Auth **app_metadata** with `role: "front_office"`. Make this change with a trusted admin process, never from the mobile app's user-editable metadata.
-5. Sign out and back in after changing the role so the user's access token contains the updated app metadata.
+| Fitur | Deskripsi |
+| --- | --- |
+| **Dashboard Admin Khusus** | Header gelap (`#101827`) dengan badge `ADMIN` dan **4 kartu KPI live**: Menunggu, Dipinjam, Total Alat, dan Dokumen Lab. |
+| **Persetujuan & Riwayat** | Tab **Alat** & **Ruang Lab** dengan filter (`Perlu Tindakan`, `Aktif`, `Selesai`, `Semua`), pencarian, serta aksi Setujui/Tolak/Konfirmasi Kembali berbiometrik. |
+| **Kelola Alat (CRUD + QR)** | Tambah/edit alat, **upload foto langsung** ke Storage (`equipment-images`), filter & cari, hapus permanen (atau **otomatis arsip `retired`** jika punya riwayat pinjaman), preview QR per alat, salin kode, dan **Cetak Semua QR** (A4). |
+| **Kelola Dokumen Lab (CRUD)** | Upload file **PDF, DOCX, JPG, atau PNG** ke bucket `lab-documents`, edit metadata, filter kategori, buka, dan hapus dokumen. |
 
-For a non-production test, run `supabase/demo_equipment.sql` after the migration. Its fake asset codes are `DEMO-FIDES-001` through `DEMO-FIDES-005`; use those exact values in test QR codes. Do not use these records as real inventory.
+---
 
-The database enforces borrower ownership and Front Office decisions with row-level security and transactional RPC functions. Only Front Office accounts can approve loans or confirm returns. Approval sets the due date to seven days later; an item stays unavailable until Front Office confirms its physical return.
+## Alur Kerja & Arsitektur
 
-Borrowers can enable a local due-date reminder from **Peminjaman saya**. This reminder is scheduled on that device after the user opens the loans screen and grants notification permission. Status-change push notifications still need a trusted server-side sender and are not configured by this client.
+<p align="center">
+  <img src="docs/assets/fides-workflow.svg" alt="Alur Kerja Peminjaman Fides" width="100%" />
+</p>
 
-The migration adds tables and does not alter existing data. To roll back the app release, disable these routes and keep the tables. Do not drop loan tables after real requests exist; that requires a separately approved data-retention plan.
+```mermaid
+flowchart LR
+  App["Fides Mobile App (Expo Router)"]
+  Auth["Supabase Auth + JWT (app_metadata.role)"]
+  DB["PostgreSQL (RLS + RPC Transaksi)"]
+  Storage["Supabase Storage (avatars, equipment-images, lab-documents)"]
+  Fn["Edge Function (send-loan-push)"]
+  ExpoPush["Expo Push Service"]
 
-## Notifications
-
-- **Local:** Open **Notifikasi** to send an immediate alert, schedule a 10-second reminder, or cancel demo reminders by ID.
-- **Remote push:** Open **Uji push notification**, register the device, copy its Expo Push Token, and send a test from [Expo Push Tool](https://expo.dev/notifications). Use `{"screen":"/local"}` as the data payload to open the local notification screen.
-
-Remote push requires an EAS project ID and platform credentials. Configure `extra.eas.projectId` and build a development client; Expo Go on Android supports local notifications but not remote push. Face ID also requires a development build on iOS.
-See the [versioned Expo Notifications guide](https://docs.expo.dev/versions/v57.0.0/sdk/notifications/) and [push setup guide](https://docs.expo.dev/push-notifications/push-notifications-setup/).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+  App --> Auth
+  App --> DB
+  App --> Storage
+  DB --> Fn
+  Fn --> ExpoPush
+  ExpoPush --> App
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+---
 
-### Other setup steps
+## Struktur Proyek
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+```text
+Fides/
+├── assets/                          # Logo, ikon, dan aset statis aplikasi
+├── docs/assets/                     # Banner & diagram SVG animasi untuk README
+├── e2e/                             # Harness pengujian End-to-End (fakeBackend + fakeDevice)
+├── src/
+│   ├── app/                         # Rute Expo Router
+│   │   ├── _layout.tsx              # Stack.Protected berdasarkan sesi & lock biometrik
+│   │   ├── home.tsx                 # Routing otomatis AdminDashboard vs Beranda Peminjam
+│   │   ├── camera.tsx               # Pemindai QR/barcode
+│   │   ├── equipment-catalog.tsx    # Katalog alat + pencarian & filter
+│   │   ├── equipment-loan-form.tsx  # Form detail pinjam alat (maks. 2 hari)
+│   │   ├── lab-days.tsx             # Pilih hari jadwal lab (Senin–Minggu)
+│   │   ├── lab-booking.tsx          # Akordeon LAB A/B, C/D, E/F (14 slot jam)
+│   │   ├── lab-booking-form.tsx     # Form detail pinjam lab (multi-slot + 28 alasan)
+│   │   ├── loans.tsx                # Peminjaman saya (tab Alat & Ruang Lab)
+│   │   ├── staff-requests.tsx       # Persetujuan & riwayat Admin (tab Alat & Ruang Lab)
+│   │   ├── admin-equipment.tsx      # CRUD alat, upload foto, & modal/cetak label QR
+│   │   ├── admin-documents.tsx      # CRUD dokumen lab & upload file
+│   │   ├── documents.tsx            # Daftar & unduh dokumen lab
+│   │   ├── notifications.tsx        # Riwayat notifikasi 24 jam
+│   │   └── profile.tsx              # Foto profil & pengaturan biometrik
+│   ├── components/                  # Komponen UI (AdminDashboard, LoanPurposeSelect, QrCodeMatrix, SearchBar)
+│   ├── constants/                   # Tema warna, 28 opsi keperluan, jadwal & ruang lab
+│   ├── context/                     # AuthContext (session persistent + lock biometrik)
+│   ├── services/                    # Client Supabase, admin, loans, labBookings, qrLabels, notifications
+│   └── __tests__/                   # Unit test Jest
+└── supabase/
+    ├── functions/send-loan-push/    # Edge Function pengirim Expo push notification
+    ├── migrations/
+    │   ├── 20261226000100_equipment_and_loans.sql
+    │   ├── 20261226000200_lab_bookings.sql
+    │   ├── 20261226000300_notifications.sql
+    │   └── 20261226000400_storage_and_documents.sql
+    └── seed.sql                     # 8 data awal inventaris alat FIDES-*
+```
 
-## Learn more
+---
 
-To learn more about developing your project with Expo, look at the following resources:
+## Memulai (Quick Start)
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+### 1. Instalasi & Environment
 
-## Join the community
+```bash
+npm install
+```
 
-Join our community of developers creating universal apps.
+Buat file `.env` di root proyek:
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+```env
+EXPO_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<supabase-anon-or-publishable-key>
+```
+
+### 2. Setup Database Supabase
+
+Jalankan 4 file migrasi secara berurutan di **Supabase Dashboard → SQL Editor** (atau melalui `npx supabase db push --linked`):
+
+1. `supabase/migrations/20261226000100_equipment_and_loans.sql`
+2. `supabase/migrations/20261226000200_lab_bookings.sql`
+3. `supabase/migrations/20261226000300_notifications.sql`
+4. `supabase/migrations/20261226000400_storage_and_documents.sql`
+
+*(Opsional)* Isi data awal 8 item alat laboratorium dengan menjalankan `supabase/seed.sql`.
+
+### 3. Menetapkan Akun Admin
+
+Ubah role akun melalui **SQL Editor** (jangan pernah dari metadata yang dapat diedit klien):
+
+```sql
+update auth.users
+set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role":"admin"}'::jsonb
+where email = 'admin@contoh.com';
+```
+
+> Setelah role diubah, **logout lalu login ulang** di aplikasi agar token JWT memuat `role: "admin"`.
+
+### 4. Menjalankan Aplikasi
+
+```bash
+npx expo start
+```
+
+| Platform | Perintah |
+| --- | --- |
+| Android | `npm run android` |
+| iOS | `npm run ios` |
+| Web | `npm run web` |
+
+> **Catatan Push Notification & Biometrik:** Remote push notification dan Face ID memerlukan *development build* (bukan Expo Go Android). Konfigurasi `extra.eas.projectId` sudah disiapkan di `app.json`.
+
+---
+
+## Pengujian & Verifikasi
+
+```bash
+# Cek tipe TypeScript
+npx tsc --noEmit
+
+# Cek aturan ESLint
+npm run lint
+
+# Jalankan seluruh unit test (9 suites / 44 tests)
+npx jest --no-cache
+
+# Jalankan harness pengujian End-to-End (tanpa backend cloud)
+npx jest -c e2e/jest.e2e.config.js
+```
+
+---
+
+## Ringkasan Keamanan
+
+- **Sesi & Kredensial:** Token sesi dan status biometrik disimpan terenkripsi menggunakan `expo-secure-store` (chunked storage pada Android/iOS).
+- **Akses Berbasis Role:** Seluruh operasi penulisan inventaris, dokumen, dan persetujuan diverifikasi di server oleh PostgreSQL RLS + `security definer` RPC (`auth.jwt() -> 'app_metadata' ->> 'role' = 'admin'`).
+- **Anti Self-Approval:** Admin tidak dapat menyetujui atau menolak pengajuan miliknya sendiri.
+- **QR Aman:** Tautan yang terbaca oleh pemindai QR/barcode tidak pernah dibuka secara otomatis.

@@ -3,13 +3,16 @@ import {
   useFonts,
 } from "@expo-google-fonts/montserrat-alternates";
 import * as Notifications from "expo-notifications";
-import { router, Stack } from "expo-router";
+import { router, Stack, useRootNavigationState } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "../context/AuthContext";
-import { getNotificationRoute } from "../services/notifications";
+import {
+  getNotificationRoute,
+  syncUserPushTokenAsync,
+} from "../services/notifications";
 
 void SplashScreen.preventAutoHideAsync().catch((error: unknown) => {
   console.error("Could not keep the splash screen visible.", error);
@@ -44,9 +47,22 @@ export default function RootLayout() {
 
 function RootNavigator() {
   const { session, locked, loading } = useAuth();
+  const navigationState = useRootNavigationState();
   const [pendingResponse, setPendingResponse] =
     useState<Notifications.NotificationResponse | null>(null);
   const routedResponseId = useRef<string | null>(null);
+  const syncedPushUserId = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (loading || locked || !session?.user.id) {
+      return;
+    }
+    if (syncedPushUserId.current === session.user.id) {
+      return;
+    }
+    syncedPushUserId.current = session.user.id;
+    void syncUserPushTokenAsync(session.user.id).catch(() => undefined);
+  }, [loading, locked, session]);
 
   useEffect(() => {
     if (Platform.OS === "web") {
@@ -75,7 +91,7 @@ function RootNavigator() {
   }, []);
 
   useEffect(() => {
-    if (loading || !session || locked || !pendingResponse) {
+    if (!navigationState?.key || loading || !session || locked || !pendingResponse) {
       return;
     }
 
@@ -87,12 +103,23 @@ function RootNavigator() {
     }
 
     routedResponseId.current = responseId;
-    router.push(getNotificationRoute(notification.request.content.data));
+    const targetRoute = getNotificationRoute(notification.request.content.data);
+    const timer = setTimeout(() => {
+      try {
+        router.push(targetRoute);
+      } catch {
+        router.replace("/home");
+      }
+      setPendingResponse(null);
+      void Notifications.clearLastNotificationResponseAsync().catch((error: unknown) => {
+        console.error("Could not clear the handled notification response.", error);
+      });
+    }, 0);
 
-    void Notifications.clearLastNotificationResponseAsync().catch((error: unknown) => {
-      console.error("Could not clear the handled notification response.", error);
-    });
-  }, [loading, session, locked, pendingResponse]);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [navigationState?.key, loading, session, locked, pendingResponse]);
 
   if (loading) {
     return (
@@ -107,18 +134,21 @@ function RootNavigator() {
       <Stack.Screen name="index" />
       <Stack.Screen name="reservation-guide" />
       <Stack.Screen name="contact-fo" />
-      <Stack.Screen name="location" />
-      <Stack.Screen name="haptics" />
-      <Stack.Screen name="documents" />
       <Stack.Protected guard={!!session && !locked} redirectTo="login">
         <Stack.Screen name="home" />
+        <Stack.Screen name="notifications" />
+        <Stack.Screen name="documents" />
         <Stack.Screen name="profile" />
         <Stack.Screen name="camera" />
-        <Stack.Screen name="token-storage" />
-        <Stack.Screen name="local" />
-        <Stack.Screen name="push" />
         <Stack.Screen name="loans" />
         <Stack.Screen name="staff-requests" />
+        <Stack.Screen name="lab-days" />
+        <Stack.Screen name="lab-booking" />
+        <Stack.Screen name="equipment-catalog" />
+        <Stack.Screen name="equipment-loan-form" />
+        <Stack.Screen name="lab-booking-form" />
+        <Stack.Screen name="admin-equipment" />
+        <Stack.Screen name="admin-documents" />
       </Stack.Protected>
       <Stack.Protected guard={!session || locked} redirectTo="home">
         <Stack.Screen name="login" />

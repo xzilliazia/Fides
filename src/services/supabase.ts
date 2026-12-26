@@ -6,6 +6,7 @@ import type { Database } from "./database.types";
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const supabasePublishableKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 const SECURE_STORE_CHUNK_SIZE = 1800;
+const MAX_SECURE_STORE_CHUNKS = 128;
 const KEY_SAFE_REGEX = /[^A-Za-z0-9._-]/g;
 
 let client: SupabaseClient<Database> | undefined;
@@ -31,7 +32,7 @@ function createNativeSessionStorage() {
       if (!countRaw) return null;
 
       const count = Number.parseInt(countRaw, 10);
-      if (!Number.isFinite(count) || count <= 0) return null;
+      if (!Number.isFinite(count) || count <= 0 || count > MAX_SECURE_STORE_CHUNKS) return null;
 
       const chunks = await Promise.all(
         Array.from({ length: count }, (_, index) =>
@@ -60,9 +61,12 @@ function createNativeSessionStorage() {
       );
       await SecureStore.setItemAsync(countKey, String(chunks.length));
 
-      if (Number.isFinite(previousCount) && previousCount > chunks.length) {
+      const boundedPreviousCount = Number.isFinite(previousCount)
+        ? Math.min(previousCount, MAX_SECURE_STORE_CHUNKS)
+        : 0;
+      if (boundedPreviousCount > chunks.length) {
         await Promise.all(
-          Array.from({ length: previousCount - chunks.length }, (_, offset) =>
+          Array.from({ length: boundedPreviousCount - chunks.length }, (_, offset) =>
             SecureStore.deleteItemAsync(getChunkKey(baseKey, chunks.length + offset)),
           ),
         );
@@ -76,15 +80,51 @@ function createNativeSessionStorage() {
       const count = countRaw ? Number.parseInt(countRaw, 10) : 0;
 
       await SecureStore.deleteItemAsync(countKey);
-      if (Number.isFinite(count) && count > 0) {
+      const boundedCount = Number.isFinite(count)
+        ? Math.min(count, MAX_SECURE_STORE_CHUNKS)
+        : 0;
+      if (boundedCount > 0) {
         await Promise.all(
-          Array.from({ length: count }, (_, index) =>
+          Array.from({ length: boundedCount }, (_, index) =>
             SecureStore.deleteItemAsync(getChunkKey(baseKey, index)),
           ),
         );
       }
     },
   };
+}
+
+/** Derives the default Supabase JS auth storage key from the configured project URL. */
+export function getSupabaseStorageKey(): string | null {
+  const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  if (!url) return null;
+
+  try {
+    const projectRef = new URL(url).hostname.split(".")[0];
+    return projectRef ? `sb-${projectRef}-auth-token` : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Checks whether a persisted Supabase session exists without returning raw token strings. */
+export async function hasPersistedSupabaseSession(): Promise<boolean> {
+  const storageKey = getSupabaseStorageKey();
+  if (!storageKey) return false;
+
+  try {
+    if (Platform.OS === "web") {
+      const storage = (
+        globalThis as { localStorage?: { getItem?: (key: string) => string | null } }
+      ).localStorage;
+      return Boolean(storage?.getItem?.(storageKey));
+    }
+
+    const persistedValue = await createNativeSessionStorage().getItem(storageKey);
+    return persistedValue !== null && persistedValue.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 /** Creates the persistent Supabase client using SecureStore on native and localStorage on web. */

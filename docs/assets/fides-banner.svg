@@ -1,0 +1,115 @@
+<svg width="1200" height="320" viewBox="0 0 1200 320" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Fides Laboratory Equipment and Room Management">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="55%" stop-color="#102A5C"/>
+      <stop offset="100%" stop-color="#0D47A1"/>
+    </linearGradient>
+    <linearGradient id="scanBeam" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#38BDF8" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M 36 0 L 0 0 0 36" fill="none" stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="1"/>
+    </pattern>
+    <style>
+      .scan-line {
+        animation: scanMove 2.8s ease-in-out infinite;
+      }
+      .pulse-dot {
+        animation: pulseOpacity 2s ease-in-out infinite;
+      }
+      @keyframes scanMove {
+        0%, 100% { transform: translateY(0px); }
+        50% { transform: translateY(134px); }
+      }
+      @keyframes pulseOpacity {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.35; }
+      }
+    </style>
+  </defs>
+
+  <rect width="1200" height="320" rx="22" fill="url(#bg)"/>
+  <rect width="1200" height="320" rx="22" fill="url(#grid)"/>
+
+  <!-- Status Badge -->
+  <rect x="64" y="48" width="168" height="30" rx="15" fill="#1E293B" stroke="#38BDF8" stroke-opacity="0.45"/>
+  <circle class="pulse-dot" cx="84" cy="63" r="4.5" fill="#34D399"/>
+  <text x="98" y="68" fill="#E2E8F0" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" letter-spacing="1.1">LAB SYSTEM · LIVE</text>
+
+  <!-- Title & Subtitle -->
+  <text x="64" y="148" fill="#FFFFFF" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="68" font-weight="800" letter-spacing="1.5">FIDES</text>
+  <text x="64" y="186" fill="#CBD5E1" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="21" font-weight="500">Laboratory Equipment &amp; Room Management</text>
+  <text x="64" y="214" fill="#94A3B8" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="14">QR scanning, biometric approvals, room scheduling, and printable asset labels.</text>
+
+  <!-- Stack Pills -->
+  <g font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#E2E8F0">
+    <rect x="64" y="242" width="84" height="30" rx="8" fill="#FFFFFF" fill-opacity="0.1" stroke="#FFFFFF" stroke-opacity="0.18"/>
+    <text x="106" y="261" text-anchor="middle">Expo 58</text>
+
+    <rect x="158" y="242" width="112" height="30" rx="8" fill="#FFFFFF" fill-opacity="0.1" stroke="#FFFFFF" stroke-opacity="0.18"/>
+    <text x="214" y="261" text-anchor="middle">React Native</text>
+
+    <rect x="280" y="242" width="118" height="30" rx="8" fill="#FFFFFF" fill-opacity="0.1" stroke="#FFFFFF" stroke-opacity="0.18"/>
+    <text x="339" y="261" text-anchor="middle">Supabase RLS</text>
+
+    <rect x="408" y="242" width="122" height="30" rx="8" fill="#FFFFFF" fill-opacity="0.1" stroke="#FFFFFF" stroke-opacity="0.18"/>
+    <text x="469" y="261" text-anchor="middle">Biometric Auth</text>
+
+    <rect x="540" y="242" width="96" height="30" rx="8" fill="#FFFFFF" fill-opacity="0.1" stroke="#FFFFFF" stroke-opacity="0.18"/>
+    <text x="588" y="261" text-anchor="middle">QR Labels</text>
+  </g>
+
+  <!-- Right Minimalist QR Scanner Card -->
+  <rect x="896" y="46" width="236" height="228" rx="20" fill="#FFFFFF" fill-opacity="0.08" stroke="#FFFFFF" stroke-opacity="0.22"/>
+  <rect x="928" y="72" width="172" height="156" rx="14" fill="#FFFFFF"/>
+
+  <!-- Minimalist QR Pattern -->
+  <g fill="#0F172A">
+    <!-- Top-left finder -->
+    <rect x="946" y="88" width="40" height="40" rx="4"/>
+    <rect x="953" y="95" width="26" height="26" rx="2" fill="#FFFFFF"/>
+    <rect x="959" y="101" width="14" height="14" rx="2"/>
+
+    <!-- Top-right finder -->
+    <rect x="1042" y="88" width="40" height="40" rx="4"/>
+    <rect x="1049" y="95" width="26" height="26" rx="2" fill="#FFFFFF"/>
+    <rect x="1055" y="101" width="14" height="14" rx="2"/>
+
+    <!-- Bottom-left finder -->
+    <rect x="946" y="172" width="40" height="40" rx="4"/>
+    <rect x="953" y="179" width="26" height="26" rx="2" fill="#FFFFFF"/>
+    <rect x="959" y="185" width="14" height="14" rx="2"/>
+
+    <!-- Data modules -->
+    <rect x="998" y="92" width="10" height="10"/>
+    <rect x="1016" y="92" width="10" height="10"/>
+    <rect x="1007" y="108" width="10" height="10"/>
+    <rect x="1024" y="114" width="10" height="10"/>
+    <rect x="948" y="140" width="12" height="12"/>
+    <rect x="970" y="140" width="12" height="12"/>
+    <rect x="992" y="140" width="12" height="12"/>
+    <rect x="1014" y="140" width="12" height="12"/>
+    <rect x="1042" y="140" width="12" height="12"/>
+    <rect x="1066" y="140" width="12" height="12"/>
+    <rect x="998" y="162" width="10" height="10"/>
+    <rect x="1020" y="162" width="14" height="10"/>
+    <rect x="1048" y="164" width="12" height="12"/>
+    <rect x="1068" y="164" width="12" height="12"/>
+    <rect x="998" y="184" width="12" height="12"/>
+    <rect x="1020" y="184" width="12" height="24"/>
+    <rect x="1044" y="188" width="12" height="12"/>
+    <rect x="1066" y="188" width="14" height="20"/>
+    <rect x="998" y="202" width="12" height="10"/>
+  </g>
+
+  <!-- Animated Scan Line -->
+  <g class="scan-line">
+    <rect x="928" y="76" width="172" height="14" fill="url(#scanBeam)"/>
+    <line x1="928" y1="83" x2="1100" y2="83" stroke="#0EA5E9" stroke-width="2.5"/>
+  </g>
+
+  <text x="1014" y="254" text-anchor="middle" fill="#E2E8F0" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700" letter-spacing="1">FIDES-NET-001</text>
+</svg>

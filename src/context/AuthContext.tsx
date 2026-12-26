@@ -1,4 +1,4 @@
-import type { Session } from "@supabase/supabase-js";
+import type { Session, User } from "@supabase/supabase-js";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { authenticateLocally, isBiometricAvailable } from "../services/localAuthentication";
@@ -9,12 +9,16 @@ import {
   saveBiometricSession,
   setBiometricLoginEnabled as storeBiometricLoginEnabled,
   wipeBiometricSession,
+  wipeLegacyDemoTokens,
 } from "../services/tokenStorage";
 
 type AuthContextValue = {
   session: Session | null;
+  user: User | null;
   locked: boolean;
+  biometricAvailable: boolean;
   biometricLoginEnabled: boolean;
+  biometricSessionStored: boolean;
   loading: boolean;
   configError: string | null;
   signUp: (
@@ -24,6 +28,8 @@ type AuthContextValue = {
   ) => Promise<{ needsEmailConfirmation: boolean }>;
   signIn: (email: string, password: string) => Promise<void>;
   signInWithBiometric: () => Promise<void>;
+  unlockWithBiometric: () => Promise<void>;
+  lockSession: () => void;
   hasStoredSession: () => Promise<boolean>;
   setBiometricLoginEnabled: (enabled: boolean) => Promise<void>;
   signOut: () => Promise<void>;
@@ -34,7 +40,9 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [locked, setLocked] = useState(false);
+  const [biometricAvailable, setBiometricAvailable] = useState(false);
   const [biometricLoginEnabled, setBiometricLoginEnabledState] = useState(false);
+  const [biometricSessionStored, setBiometricSessionStored] = useState(false);
   const [loading, setLoading] = useState(true);
   const [configError, setConfigError] = useState<string | null>(null);
   // Keeps the latest biometric preference accessible inside auth event callbacks.
@@ -72,42 +80,72 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         void saveBiometricSession({
           accessToken: nextSession.access_token,
           refreshToken: nextSession.refresh_token,
-        }).catch((error: unknown) => {
-          console.error("Could not refresh the stored biometric session.", error);
-        });
+        })
+          .then(() => {
+            if (active) setBiometricSessionStored(true);
+          })
+          .catch((error: unknown) => {
+            console.error("Could not refresh the stored biometric session.", error);
+          });
       }
     });
 
     void (async () => {
+      await wipeLegacyDemoTokens();
+
       const { data, error } = await client.auth.getSession();
       if (!active) return;
       if (error) setConfigError(error.message);
 
       let biometricEnabled = false;
+      let hardwareAvailable = false;
+      let hasStoredBioSession = false;
+
       if (Platform.OS !== "web") {
-        try {
-          biometricEnabled = await getBiometricLoginEnabled();
-        } catch (reason) {
+        const [hardwareResult, enabledResult, bioSessionResult] = await Promise.allSettled([
+          isBiometricAvailable(),
+          getBiometricLoginEnabled(),
+          loadBiometricSession(),
+        ]);
+
+        if (hardwareResult.status === "fulfilled") {
+          hardwareAvailable = hardwareResult.value;
+        }
+        if (enabledResult.status === "fulfilled") {
+          biometricEnabled = enabledResult.value;
+        } else {
           setConfigError(
-            reason instanceof Error ? reason.message : "Could not read biometric preference.",
+            enabledResult.reason instanceof Error
+              ? enabledResult.reason.message
+              : "Could not read biometric preference.",
           );
+        }
+        if (bioSessionResult.status === "fulfilled") {
+          hasStoredBioSession = Boolean(bioSessionResult.value);
         }
       }
 
       if (!active) return;
       biometricEnabledRef.current = biometricEnabled;
-      setSession(data.session);
+      setBiometricAvailable(hardwareAvailable);
       setBiometricLoginEnabledState(biometricEnabled);
+      setBiometricSessionStored(hasStoredBioSession);
+      setSession(data.session);
       setLocked(!!data.session && biometricEnabled);
-      setLoading(false);
+
       if (data.session && biometricEnabled && Platform.OS !== "web") {
-        void saveBiometricSession({
-          accessToken: data.session.access_token,
-          refreshToken: data.session.refresh_token,
-        }).catch((reason: unknown) => {
+        try {
+          await saveBiometricSession({
+            accessToken: data.session.access_token,
+            refreshToken: data.session.refresh_token,
+          });
+          if (active) setBiometricSessionStored(true);
+        } catch (reason: unknown) {
           console.error("Could not refresh the stored biometric session.", reason);
-        });
+        }
       }
+
+      if (active) setLoading(false);
     })().catch((error: unknown) => {
       if (!active) return;
       setConfigError(error instanceof Error ? error.message : "Could not restore the session.");
@@ -121,12 +159,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (Platform.OS === "web") return;
+
+    let active = true;
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") {
+        void isBiometricAvailable()
+          .then((available) => {
+            if (active) setBiometricAvailable(available);
+          })
+          .catch(() => {
+            if (active) setBiometricAvailable(false);
+          });
+      }
+    });
+
+    return () => {
+      active = false;
+      subscription.remove();
+    };
+  }, []);
+
+  useEffect(() => {
     if (!session || Platform.OS === "web") return;
 
     let previousState = AppState.currentState;
     const subscription = AppState.addEventListener("change", (nextState) => {
-      // Lock only when fully backgrounded; "inactive" fires during system biometric prompts.
-      if (previousState === "active" && nextState === "background" && biometricLoginEnabled) {
+      // Lock only when transitioning into background from foreground/inactive; transient prompts never emit "background".
+      if (previousState !== "background" && nextState === "background" && biometricLoginEnabled) {
         setLocked(true);
       }
       previousState = nextState;
@@ -135,65 +195,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => subscription.remove();
   }, [session, biometricLoginEnabled]);
 
-  const value = useMemo<AuthContextValue>(() => ({
-    session,
-    locked,
-    biometricLoginEnabled,
-    loading,
-    configError,
-    signUp: async (fullName, email, password) => {
-      const { data, error } = await getSupabaseClient().auth.signUp({
-        email,
-        password,
-        options: {
-          data: { full_name: fullName.trim() },
-        },
-      });
-      if (error) throw error;
-      if (data.session) {
-        setLocked(false);
-        if (biometricEnabledRef.current && Platform.OS !== "web") {
-          await saveBiometricSession({
-            accessToken: data.session.access_token,
-            refreshToken: data.session.refresh_token,
-          });
-        }
-      }
-      return { needsEmailConfirmation: !data.session };
-    },
-    signIn: async (email, password) => {
-      const { data, error } = await getSupabaseClient().auth.signInWithPassword({ email, password });
-      if (error) throw error;
-      setLocked(false);
-      if (biometricEnabledRef.current && data.session && Platform.OS !== "web") {
-        await saveBiometricSession({
-          accessToken: data.session.access_token,
-          refreshToken: data.session.refresh_token,
-        });
-      }
-    },
-    hasStoredSession: async () => {
-      if (Platform.OS === "web") return false;
-      try {
-        const [tokens, biometricAvailable, enabled] = await Promise.all([
-          loadBiometricSession(),
-          isBiometricAvailable(),
-          getBiometricLoginEnabled(),
-        ]);
-        return !!tokens && biometricAvailable && enabled;
-      } catch {
-        return false;
-      }
-    },
-    signInWithBiometric: async () => {
+  const value = useMemo<AuthContextValue>(() => {
+    const authenticateAndUnlockSession = async (promptMessage: string) => {
       if (Platform.OS === "web") {
         throw new Error("Autentikasi biometrik hanya tersedia di iOS dan Android.");
       }
+
+      if (session) {
+        await authenticateLocally(promptMessage);
+        if (biometricEnabledRef.current) {
+          await saveBiometricSession({
+            accessToken: session.access_token,
+            refreshToken: session.refresh_token,
+          });
+          setBiometricSessionStored(true);
+        }
+        setLocked(false);
+        return;
+      }
+
       const tokens = await loadBiometricSession();
       if (!tokens) {
         throw new Error("Belum ada sesi biometrik tersimpan. Masuk dengan email dan kata sandi.");
       }
-      await authenticateLocally("Masuk ke Fides");
+
+      await authenticateLocally(promptMessage);
       const { data, error } = await getSupabaseClient().auth.setSession({
         access_token: tokens.accessToken,
         refresh_token: tokens.refreshToken,
@@ -202,61 +228,140 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await Promise.all([wipeBiometricSession(), storeBiometricLoginEnabled(false)]);
         biometricEnabledRef.current = false;
         setBiometricLoginEnabledState(false);
+        setBiometricSessionStored(false);
         throw new Error("Sesi biometrik sudah kedaluwarsa. Masuk kembali dengan email dan kata sandi.");
       }
+
       await saveBiometricSession({
         accessToken: data.session.access_token,
         refreshToken: data.session.refresh_token,
       });
       setSession(data.session);
+      setBiometricSessionStored(true);
       setLocked(false);
-    },
-    setBiometricLoginEnabled: async (enabled) => {
-      if (Platform.OS === "web") {
-        throw new Error("Login biometrik hanya tersedia di iOS dan Android.");
-      }
-      if (!enabled) {
-        await Promise.all([storeBiometricLoginEnabled(false), wipeBiometricSession()]);
-        biometricEnabledRef.current = false;
-        setBiometricLoginEnabledState(false);
-        return;
-      }
-      if (!(await isBiometricAvailable())) {
-        throw new Error("Aktifkan sidik jari atau Face ID di pengaturan perangkat terlebih dahulu.");
-      }
-      const tokens = session
-        ? { accessToken: session.access_token, refreshToken: session.refresh_token }
-        : await loadBiometricSession();
-      if (!tokens) {
-        throw new Error("Masuk ulang dengan kata sandi sebelum mengaktifkan biometrik.");
-      }
-      await authenticateLocally("Aktifkan login biometrik Fides");
-      await saveBiometricSession(tokens);
-      await storeBiometricLoginEnabled(true);
-      biometricEnabledRef.current = true;
-      setBiometricLoginEnabledState(true);
-    },
-    signOut: async () => {
-      if (Platform.OS !== "web" && biometricEnabledRef.current) {
-        if (session) {
+    };
+
+    return {
+      session,
+      user: session?.user ?? null,
+      locked,
+      biometricAvailable,
+      biometricLoginEnabled,
+      biometricSessionStored,
+      loading,
+      configError,
+      signUp: async (fullName, email, password) => {
+        const { data, error } = await getSupabaseClient().auth.signUp({
+          email,
+          password,
+          options: {
+            data: { full_name: fullName.trim() },
+          },
+        });
+        if (error) throw error;
+        if (data.session) {
+          setSession(data.session);
+          setLocked(false);
+          if (biometricEnabledRef.current && Platform.OS !== "web") {
+            await saveBiometricSession({
+              accessToken: data.session.access_token,
+              refreshToken: data.session.refresh_token,
+            });
+            setBiometricSessionStored(true);
+          }
+        }
+        return { needsEmailConfirmation: !data.session };
+      },
+      signIn: async (email, password) => {
+        const { data, error } = await getSupabaseClient().auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        if (data.session) {
+          setSession(data.session);
+        }
+        setLocked(false);
+        if (biometricEnabledRef.current && data.session && Platform.OS !== "web") {
           await saveBiometricSession({
+            accessToken: data.session.access_token,
+            refreshToken: data.session.refresh_token,
+          });
+          setBiometricSessionStored(true);
+        }
+      },
+      hasStoredSession: async () => {
+        if (Platform.OS === "web") return false;
+        try {
+          const [tokens, hardwareAvailable, enabled] = await Promise.all([
+            loadBiometricSession(),
+            isBiometricAvailable(),
+            getBiometricLoginEnabled(),
+          ]);
+          return !!tokens && hardwareAvailable && enabled;
+        } catch {
+          return false;
+        }
+      },
+      signInWithBiometric: () => authenticateAndUnlockSession("Masuk ke Fides"),
+      unlockWithBiometric: () => authenticateAndUnlockSession("Buka sesi Fides"),
+      lockSession: () => {
+        if (!session) return;
+        if (Platform.OS !== "web" && biometricEnabledRef.current) {
+          void saveBiometricSession({
             accessToken: session.access_token,
             refreshToken: session.refresh_token,
-          });
+          })
+            .then(() => setBiometricSessionStored(true))
+            .catch((reason: unknown) => {
+              console.error("Could not sync biometric session before locking.", reason);
+            });
         }
-        // Keep the server session alive when biometric login is enabled; locking blocks protected routes.
         setLocked(true);
-        return;
-      }
+      },
+      setBiometricLoginEnabled: async (enabled) => {
+        if (Platform.OS === "web") {
+          throw new Error("Login biometrik hanya tersedia di iOS dan Android.");
+        }
+        if (!enabled) {
+          await Promise.all([storeBiometricLoginEnabled(false), wipeBiometricSession()]);
+          biometricEnabledRef.current = false;
+          setBiometricLoginEnabledState(false);
+          setBiometricSessionStored(false);
+          return;
+        }
+        const available = await isBiometricAvailable();
+        setBiometricAvailable(available);
+        if (!available) {
+          throw new Error("Aktifkan sidik jari atau Face ID di pengaturan perangkat terlebih dahulu.");
+        }
+        const tokens = session
+          ? { accessToken: session.access_token, refreshToken: session.refresh_token }
+          : await loadBiometricSession();
+        if (!tokens) {
+          throw new Error("Masuk ulang dengan kata sandi sebelum mengaktifkan biometrik.");
+        }
+        await authenticateLocally("Aktifkan login biometrik Fides");
+        await saveBiometricSession(tokens);
+        await storeBiometricLoginEnabled(true);
+        biometricEnabledRef.current = true;
+        setBiometricLoginEnabledState(true);
+        setBiometricSessionStored(true);
+      },
+      signOut: async () => {
+        const { error } = await getSupabaseClient().auth.signOut({ scope: "local" });
+        if (error) throw error;
 
-      const { error } = await getSupabaseClient().auth.signOut({ scope: "local" });
-      if (error) throw error;
-      if (Platform.OS !== "web") {
-        await wipeBiometricSession();
-      }
-      setLocked(false);
-    },
-  }), [session, locked, biometricLoginEnabled, loading, configError]);
+        try {
+          await wipeLegacyDemoTokens();
+          if (Platform.OS !== "web") {
+            await wipeBiometricSession();
+            setBiometricSessionStored(false);
+          }
+        } finally {
+          setSession(null);
+          setLocked(false);
+        }
+      },
+    };
+  }, [session, locked, biometricAvailable, biometricLoginEnabled, biometricSessionStored, loading, configError]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

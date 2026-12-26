@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image as ExpoImage } from "expo-image";
-import { useRouter, type Href } from "expo-router";
-import { useState } from "react";
+import { useFocusEffect, useRouter, type Href } from "expo-router";
+import { useCallback, useState } from "react";
 import {
   Image,
   Pressable,
@@ -11,63 +11,47 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import AdminDashboard from "../components/AdminDashboard";
 import ProfileMenu from "../components/ProfileMenu";
 import { COLORS, SIZES } from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
-import { isFrontOffice } from "../services/loans";
+import { isAdmin } from "../services/loans";
+import { fetchUnreadNotificationCountAsync } from "../services/notifications";
 import { getUserAvatarUrl, getUserDisplayName } from "../services/userProfile";
 
 const TOP_BAR_HEIGHT = 64;
 const HEADER_EXTRA_TOP_PADDING = 8;
 const MENU_ANCHOR_GAP = 4;
 
-const utilityLinks: {
-  id: string;
-  title: string;
-  description: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  href: Href;
-}[] = [
-  {
-    id: "push",
-    title: "Uji push notification",
-    description: "Daftarkan perangkat dan kirim notifikasi uji",
-    icon: "paper-plane-outline",
-    href: "/push",
-  },
-  {
-    id: "location",
-    title: "Lokasi kampus",
-    description: "Ambil koordinat perangkat",
-    icon: "location-outline",
-    href: "/location",
-  },
-  {
-    id: "documents",
-    title: "Dokumen lab",
-    description: "Pilih panduan dari perangkat",
-    icon: "document-text-outline",
-    href: "/documents",
-  },
-  {
-    id: "haptics",
-    title: "Umpan balik check-in",
-    description: "Uji getaran konfirmasi",
-    icon: "radio-button-on-outline",
-    href: "/haptics",
-  },
-];
-
 export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { session, signOut } = useAuth();
-  const frontOffice = isFrontOffice(session);
-  const [toolsOpen, setToolsOpen] = useState(false);
+  const admin = isAdmin(session);
   const [menuOpen, setMenuOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const [failedAvatarUrl, setFailedAvatarUrl] = useState<string | null>(null);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const userId = session?.user.id;
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!userId) {
+        setUnreadCount(0);
+        return;
+      }
+      let active = true;
+      void fetchUnreadNotificationCountAsync(userId)
+        .then((count) => {
+          if (active) setUnreadCount(count);
+        })
+        .catch(() => undefined);
+      return () => {
+        active = false;
+      };
+    }, [userId]),
+  );
 
   const displayName = getUserDisplayName(session);
   const avatarUrl = getUserAvatarUrl(session);
@@ -107,117 +91,105 @@ export default function HomeScreen() {
             resizeMode="contain"
             accessibilityLabel="Logo Fides"
           />
-          <Pressable
-            style={({ pressed }) => [styles.profileButton, pressed && styles.pressed]}
-            onPress={toggleProfileMenu}
-            accessibilityRole="button"
-            accessibilityLabel="Buka menu Profile"
-          >
-            {showAvatarImage && avatarUrl ? (
-              <ExpoImage
-                key={avatarUrl}
-                source={{ uri: avatarUrl }}
-                style={styles.profileAvatar}
-                contentFit="cover"
-                cachePolicy="none"
-                onError={() => setFailedAvatarUrl(avatarUrl)}
-                accessibilityLabel="Foto profil"
-              />
-            ) : (
-              <Ionicons name="person-circle-outline" size={24} color={COLORS.primary} />
-            )}
-            <Text style={styles.profileButtonText}>Profile</Text>
-          </Pressable>
+          <View style={styles.headerActions}>
+            <Pressable
+              style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
+              onPress={() => router.push("/notifications" as Href)}
+              accessibilityRole="button"
+              accessibilityLabel={
+                unreadCount > 0
+                  ? `Buka riwayat notifikasi, ${unreadCount} belum dibaca`
+                  : "Buka riwayat notifikasi"
+              }
+            >
+              <Ionicons name="notifications-outline" size={23} color={COLORS.primary} />
+              {unreadCount > 0 ? (
+                <View style={styles.notificationBadge}>
+                  <Text style={styles.notificationBadgeText}>
+                    {unreadCount > 9 ? "9+" : unreadCount}
+                  </Text>
+                </View>
+              ) : null}
+            </Pressable>
+            <Pressable
+              style={({ pressed }) => [styles.profileButton, pressed && styles.pressed]}
+              onPress={toggleProfileMenu}
+              accessibilityRole="button"
+              accessibilityLabel="Buka menu Profile"
+            >
+              {showAvatarImage && avatarUrl ? (
+                <ExpoImage
+                  key={avatarUrl}
+                  source={{ uri: avatarUrl }}
+                  style={styles.profileAvatar}
+                  contentFit="cover"
+                  cachePolicy="none"
+                  onError={() => setFailedAvatarUrl(avatarUrl)}
+                  accessibilityLabel="Foto profil"
+                />
+              ) : (
+                <Ionicons name="person-circle-outline" size={24} color={COLORS.primary} />
+              )}
+              <Text style={styles.profileButtonText}>Profile</Text>
+            </Pressable>
+          </View>
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.content}>
+      {admin ? (
+        <AdminDashboard displayName={displayName} />
+      ) : (
+        <ScrollView contentContainerStyle={styles.content}>
+          <View style={styles.hero}>
+            <Text style={styles.greeting}>Halo, {displayName}.</Text>
+            <Text style={styles.heroSubtitle}>Alat dan layanan laboratorium dalam satu tempat.</Text>
+          </View>
 
-        <View style={styles.hero}>
-          <Text style={styles.greeting}>Halo, {displayName}.</Text>
-          <Text style={styles.heroSubtitle}>Alat dan layanan laboratorium dalam satu tempat.</Text>
-        </View>
+          <View style={styles.contentBody}>
+            <Text style={styles.sectionTitle}>Fitur utama</Text>
 
-        <View style={styles.contentBody}>
-          <Text style={styles.sectionTitle}>Fitur utama</Text>
+            <Pressable
+              style={({ pressed }) => [styles.scanCard, pressed && styles.pressed]}
+              onPress={() => router.push("/camera")}
+              accessibilityRole="button"
+            >
+              <View style={styles.scanIcon}>
+                <Ionicons name="scan-outline" size={24} color={COLORS.primary} />
+              </View>
+              <View style={styles.featureText}>
+                <Text style={styles.scanTitle}>Pindai alat</Text>
+                <Text style={styles.scanDescription}>Baca QR atau barcode alat</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={COLORS.card} />
+            </Pressable>
 
-          <Pressable
-            style={({ pressed }) => [styles.scanCard, pressed && styles.pressed]}
-            onPress={() => router.push("/camera")}
-            accessibilityRole="button"
-          >
-            <View style={styles.scanIcon}>
-              <Ionicons name="scan-outline" size={24} color={COLORS.primary} />
-            </View>
-            <View style={styles.featureText}>
-              <Text style={styles.scanTitle}>Pindai alat</Text>
-              <Text style={styles.scanDescription}>Baca QR atau barcode alat</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={20} color={COLORS.card} />
-          </Pressable>
-
-          <FeatureRow
-            icon="briefcase-outline"
-            title="Peminjaman saya"
-            description="Lihat status dan tenggat alat"
-            onPress={() => router.push("/loans")}
-          />
-          {frontOffice ? (
             <FeatureRow
-              icon="clipboard-outline"
-              title="Persetujuan Front Office"
-              description="Tinjau pinjaman dan pengembalian"
-              onPress={() => router.push("/staff-requests")}
+              icon="briefcase-outline"
+              title="Peminjaman saya"
+              description="Lihat status dan tenggat alat"
+              onPress={() => router.push("/loans")}
             />
-          ) : null}
-          <FeatureRow
-            icon="notifications-outline"
-            title="Notifikasi"
-            description="Atur dan lihat pengingat"
-            onPress={() => router.push("/local")}
-          />
-          <FeatureRow
-            icon="lock-closed-outline"
-            title="Token aman"
-            description="Buka dengan autentikasi perangkat"
-            onPress={() => router.push("/token-storage")}
-          />
-
-          <Pressable
-            style={({ pressed }) => [styles.toolsToggle, pressed && styles.pressed]}
-            onPress={() => setToolsOpen((open) => !open)}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: toolsOpen }}
-          >
-            <Text style={styles.toolsTitle}>Fitur lainnya</Text>
-            <Ionicons
-              name={toolsOpen ? "chevron-up" : "chevron-down"}
-              size={20}
-              color={COLORS.primary}
+            <FeatureRow
+              icon="document-text-outline"
+              title="Dokumen lab"
+              description="Lihat dan unduh SOP alat serta panduan praktikum"
+              onPress={() => router.push("/documents")}
             />
-          </Pressable>
-
-          {toolsOpen ? (
-            <View style={styles.toolsCard}>
-              {utilityLinks.map((link) => (
-                <Pressable
-                  key={link.id}
-                  style={({ pressed }) => [styles.toolRow, pressed && styles.pressed]}
-                  onPress={() => router.push(link.href)}
-                  accessibilityRole="button"
-                >
-                  <Ionicons name={link.icon} size={21} color={COLORS.primary} />
-                  <View style={styles.toolText}>
-                    <Text style={styles.toolTitle}>{link.title}</Text>
-                    <Text style={styles.toolDescription}>{link.description}</Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={COLORS.icon} />
-                </Pressable>
-              ))}
-            </View>
-          ) : null}
-        </View>
-      </ScrollView>
+            <FeatureRow
+              icon="business-outline"
+              title="Pinjam Lab"
+              description="Pilih hari dan jadwal ruang laboratorium"
+              onPress={() => router.push("/lab-days" as Href)}
+            />
+            <FeatureRow
+              icon="grid-outline"
+              title="Daftar Alat"
+              description="Lihat katalog alat tersedia dan sedang dipinjam"
+              onPress={() => router.push("/equipment-catalog" as Href)}
+            />
+          </View>
+        </ScrollView>
+      )}
 
       <ProfileMenu
         visible={menuOpen}
@@ -290,6 +262,34 @@ const styles = StyleSheet.create({
   logo: {
     width: 40,
     height: 40,
+  },
+  headerActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  iconButton: {
+    minWidth: 48,
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  notificationBadge: {
+    position: "absolute",
+    top: 8,
+    right: 6,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#DC2626",
+  },
+  notificationBadgeText: {
+    color: "#FFFFFF",
+    fontSize: 10,
+    fontWeight: "700",
   },
   profileButton: {
     minHeight: 48,
@@ -399,48 +399,6 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     fontSize: 12,
     lineHeight: 17,
-  },
-  toolsToggle: {
-    minHeight: 52,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: 16,
-    paddingHorizontal: 4,
-  },
-  toolsTitle: {
-    color: COLORS.primary,
-    fontSize: 14,
-    fontWeight: "700",
-  },
-  toolsCard: {
-    paddingHorizontal: 14,
-    backgroundColor: COLORS.card,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: SIZES.cardRadius,
-  },
-  toolRow: {
-    minHeight: 68,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: COLORS.border,
-  },
-  toolText: {
-    flex: 1,
-    gap: 3,
-  },
-  toolTitle: {
-    color: COLORS.textPrimary,
-    fontSize: 14,
-    fontWeight: "600",
-  },
-  toolDescription: {
-    color: COLORS.textSecondary,
-    fontSize: 12,
-    lineHeight: 16,
   },
   pressed: {
     opacity: 0.78,

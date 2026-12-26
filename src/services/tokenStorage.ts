@@ -1,13 +1,20 @@
-import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
+import { Platform } from "react-native";
+import { hasPersistedSupabaseSession } from "./supabase";
 
-const TOKEN_STORAGE_KEY = "fides.auth.tokens";
+const LEGACY_DEMO_TOKEN_STORAGE_KEY = "fides.auth.tokens";
 const BIOMETRIC_SESSION_KEY = "fides.auth.biometric-session";
 const BIOMETRIC_LOGIN_KEY = "fides.auth.biometric-login";
 
 export type StoredTokens = {
   accessToken: string;
   refreshToken: string;
+};
+
+export type SessionSecuritySnapshot = {
+  hasPersistedSession: boolean;
+  hasBiometricSession: boolean;
+  biometricLoginEnabled: boolean;
 };
 
 function ensureNativePlatform() {
@@ -19,36 +26,37 @@ function ensureNativePlatform() {
 /** Parses and validates a JSON-serialized token pair from SecureStore. */
 function parseStoredTokens(raw: string): StoredTokens {
   const parsed: unknown = JSON.parse(raw);
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error("Stored token data is invalid. Wipe it and try again.");
+  }
+
+  const record = parsed as Record<string, unknown>;
   if (
-    typeof parsed !== "object" ||
-    parsed === null ||
-    typeof (parsed as Record<string, unknown>).accessToken !== "string" ||
-    typeof (parsed as Record<string, unknown>).refreshToken !== "string"
+    typeof record.accessToken !== "string" ||
+    typeof record.refreshToken !== "string" ||
+    record.accessToken.trim().length === 0 ||
+    record.refreshToken.trim().length === 0
   ) {
     throw new Error("Stored token data is invalid. Wipe it and try again.");
   }
 
-  return parsed as StoredTokens;
+  return {
+    accessToken: record.accessToken,
+    refreshToken: record.refreshToken,
+  };
 }
 
-export async function saveTokens(tokens: StoredTokens): Promise<void> {
-  ensureNativePlatform();
-  await SecureStore.setItemAsync(TOKEN_STORAGE_KEY, JSON.stringify(tokens));
+/** Removes any legacy manual demo token entry left by older builds. */
+export async function wipeLegacyDemoTokens(): Promise<void> {
+  if (Platform.OS === "web") return;
+  try {
+    await SecureStore.deleteItemAsync(LEGACY_DEMO_TOKEN_STORAGE_KEY);
+  } catch {
+    // Ignore cleanup failures so sign-out and status inspection continue safely.
+  }
 }
 
-export async function loadTokens(): Promise<StoredTokens | null> {
-  ensureNativePlatform();
-  const value = await SecureStore.getItemAsync(TOKEN_STORAGE_KEY);
-  if (!value) return null;
-  return parseStoredTokens(value);
-}
-
-export async function wipeTokens(): Promise<void> {
-  ensureNativePlatform();
-  await SecureStore.deleteItemAsync(TOKEN_STORAGE_KEY);
-}
-
-/** Stores Supabase session tokens dedicated to biometric login, isolated from /token-storage. */
+/** Stores Supabase session tokens dedicated to biometric login in SecureStore. */
 export async function saveBiometricSession(tokens: StoredTokens): Promise<void> {
   ensureNativePlatform();
   await SecureStore.setItemAsync(BIOMETRIC_SESSION_KEY, JSON.stringify(tokens));
@@ -88,9 +96,27 @@ export async function setBiometricLoginEnabled(enabled: boolean): Promise<void> 
   }
 }
 
+/** Inspects session persistence and biometric readiness without exposing raw JWT strings. */
+export async function getSessionSecuritySnapshot(): Promise<SessionSecuritySnapshot> {
+  await wipeLegacyDemoTokens();
+  const hasPersistedSession = await hasPersistedSupabaseSession();
 
-// const ExpoSecureStoreTokenStorage = {
-//   saveTokens,
-//   loadTokens,
-//   wipeTokens,
-// };
+  if (Platform.OS === "web") {
+    return {
+      hasPersistedSession,
+      hasBiometricSession: false,
+      biometricLoginEnabled: false,
+    };
+  }
+
+  const [biometricSession, biometricLoginEnabled] = await Promise.all([
+    loadBiometricSession(),
+    getBiometricLoginEnabled(),
+  ]);
+
+  return {
+    hasPersistedSession,
+    hasBiometricSession: Boolean(biometricSession),
+    biometricLoginEnabled,
+  };
+}

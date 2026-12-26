@@ -1,0 +1,61 @@
+<svg width="1120" height="210" viewBox="0 0 1120 210" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Alur Kerja Peminjaman Fides">
+  <defs>
+    <style>
+      .flow-line {
+        stroke-dasharray: 8 7;
+        animation: dashMove 1.4s linear infinite;
+      }
+      @keyframes dashMove {
+        from { stroke-dashoffset: 30; }
+        to { stroke-dashoffset: 0; }
+      }
+    </style>
+  </defs>
+
+  <rect width="1120" height="210" rx="18" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1.5"/>
+  <text x="36" y="38" fill="#0F172A" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" letter-spacing="0.6">ALUR KERJA PEMINJAMAN ALAT &amp; RUANG LAB</text>
+
+  <!-- Card 1 -->
+  <rect x="36" y="62" width="224" height="114" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+  <circle cx="64" cy="90" r="14" fill="#DBEAFE"/>
+  <text x="64" y="95" text-anchor="middle" fill="#0D47A1" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="800">1</text>
+  <text x="88" y="95" fill="#0F172A" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="700">Scan QR / Pilih Lab</text>
+  <text x="52" y="128" fill="#475569" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12">Pindai label alat atau pilih</text>
+  <text x="52" y="146" fill="#475569" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12">hari &amp; slot LAB A/B, C/D, E/F.</text>
+
+  <!-- Arrow 1 -> 2 -->
+  <line class="flow-line" x1="262" y1="119" x2="306" y2="119" stroke="#0D47A1" stroke-width="2.2"/>
+  <polygon points="304,113 314,119 304,125" fill="#0D47A1"/>
+
+  <!-- Card 2 -->
+  <rect x="316" y="62" width="224" height="114" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+  <circle cx="344" cy="90" r="14" fill="#DBEAFE"/>
+  <text x="344" y="95" text-anchor="middle" fill="#0D47A1" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="800">2</text>
+  <text x="368" y="95" fill="#0F172A" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="700">Form &amp; Biometrik</text>
+  <text x="332" y="128" fill="#475569" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12">Pilih 28 opsi keperluan, jadwal,</text>
+  <text x="332" y="146" fill="#475569" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12">catatan, lalu verifikasi sidik jari.</text>
+
+  <!-- Arrow 2 -> 3 -->
+  <line class="flow-line" x1="542" y1="119" x2="586" y2="119" stroke="#0D47A1" stroke-width="2.2"/>
+  <polygon points="584,113 594,119 584,125" fill="#0D47A1"/>
+
+  <!-- Card 3 -->
+  <rect x="596" y="62" width="224" height="114" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+  <circle cx="624" cy="90" r="14" fill="#FEF3C7"/>
+  <text x="624" y="95" text-anchor="middle" fill="#92400E" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="800">3</text>
+  <text x="648" y="95" fill="#0F172A" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="700">Approval Admin</text>
+  <text x="612" y="128" fill="#475569" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12">Panel Admin meninjau, cek</text>
+  <text x="612" y="146" fill="#475569" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12">bentrok, &amp; setujui via RPC/RLS.</text>
+
+  <!-- Arrow 3 -> 4 -->
+  <line class="flow-line" x1="822" y1="119" x2="866" y2="119" stroke="#0D47A1" stroke-width="2.2"/>
+  <polygon points="864,113 874,119 864,125" fill="#0D47A1"/>
+
+  <!-- Card 4 -->
+  <rect x="876" y="62" width="208" height="114" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2"/>
+  <circle cx="904" cy="90" r="14" fill="#DCFCE7"/>
+  <text x="904" y="95" text-anchor="middle" fill="#166534" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="800">4</text>
+  <text x="928" y="95" fill="#0F172A" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="700">Notifikasi &amp; Kembali</text>
+  <text x="892" y="128" fill="#475569" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12">Push status &amp; riwayat 24 jam</text>
+  <text x="892" y="146" fill="#475569" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12">serta konfirmasi pengembalian.</text>
+</svg>

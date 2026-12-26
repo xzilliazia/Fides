@@ -73,7 +73,7 @@ function resolveImageExtension(mimeType: string | undefined): "png" | "webp" | "
 }
 
 /** Decodes a base64 string into bytes without relying on global atob on Hermes. */
-function decodeBase64ToBytes(base64: string): Uint8Array {
+export function decodeBase64ToBytes(base64: string): Uint8Array {
   const cleaned = base64.replace(/[^A-Za-z0-9+/=]/g, "");
   const paddingLength = cleaned.endsWith("==") ? 2 : cleaned.endsWith("=") ? 1 : 0;
   const outputLength = Math.floor((cleaned.length * 3) / 4) - paddingLength;

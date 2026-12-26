@@ -1,0 +1,125 @@
+import {
+  createEquipment,
+  deleteOrArchiveEquipment,
+  getAdminDashboardStats,
+} from "../services/admin";
+import { getSupabaseClient } from "../services/supabase";
+
+jest.mock("../services/supabase", () => ({
+  getSupabaseClient: jest.fn(),
+}));
+
+jest.mock("../services/loans", () => ({
+  addEquipmentDetails: jest.fn(async (loans) => loans),
+}));
+
+const mockedGetSupabaseClient = getSupabaseClient as jest.Mock;
+
+describe("admin service", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("rejects empty asset_code or name in createEquipment", async () => {
+    await expect(
+      createEquipment({
+        asset_code: "  ",
+        name: "MikroTik",
+        category: null,
+        description: null,
+        image_url: null,
+        status: "available",
+      }),
+    ).rejects.toThrow("Kode alat wajib diisi.");
+
+    await expect(
+      createEquipment({
+        asset_code: "FIDES-NET-009",
+        name: " ",
+        category: null,
+        description: null,
+        image_url: null,
+        status: "available",
+      }),
+    ).rejects.toThrow("Nama alat wajib diisi.");
+  });
+
+  it("deletes unused equipment directly", async () => {
+    const eq = jest.fn().mockResolvedValue({ error: null });
+    const del = jest.fn().mockReturnValue({ eq });
+    mockedGetSupabaseClient.mockReturnValue({
+      from: jest.fn().mockReturnValue({ delete: del }),
+    });
+
+    await expect(deleteOrArchiveEquipment("eq-1")).resolves.toBe("deleted");
+    expect(eq).toHaveBeenCalledWith("id", "eq-1");
+  });
+
+  it("archives equipment as retired on foreign-key constraint violation", async () => {
+    const deleteEq = jest
+      .fn()
+      .mockResolvedValue({ error: { code: "23503", message: "foreign key" } });
+    const updateEq = jest.fn().mockResolvedValue({ error: null });
+    const update = jest.fn().mockReturnValue({ eq: updateEq });
+
+    mockedGetSupabaseClient.mockReturnValue({
+      from: jest.fn().mockReturnValue({
+        delete: jest.fn().mockReturnValue({ eq: deleteEq }),
+        update,
+      }),
+    });
+
+    await expect(deleteOrArchiveEquipment("eq-2")).resolves.toBe("archived");
+    expect(update).toHaveBeenCalledWith({ status: "retired" });
+    expect(updateEq).toHaveBeenCalledWith("id", "eq-2");
+  });
+
+  it("aggregates dashboard KPI counts accurately", async () => {
+    mockedGetSupabaseClient.mockReturnValue({
+      from: jest.fn((table: string) => {
+        if (table === "equipment") {
+          return {
+            select: jest.fn().mockResolvedValue({
+              data: [{ status: "available" }, { status: "on_loan" }],
+              error: null,
+            }),
+          };
+        }
+        if (table === "equipment_loans") {
+          return {
+            select: jest.fn().mockResolvedValue({
+              data: [
+                { status: "pending" },
+                { status: "return_pending" },
+                { status: "approved" },
+                { status: "returned" },
+              ],
+              error: null,
+            }),
+          };
+        }
+        if (table === "lab_bookings") {
+          return {
+            select: jest.fn().mockResolvedValue({
+              data: [{ status: "pending" }, { status: "approved" }],
+              error: null,
+            }),
+          };
+        }
+        return {
+          select: jest.fn().mockResolvedValue({
+            data: [{ id: "d1" }, { id: "d2" }, { id: "d3" }],
+            error: null,
+          }),
+        };
+      }),
+    });
+
+    await expect(getAdminDashboardStats()).resolves.toEqual({
+      pendingRequests: 3,
+      activeLoans: 2,
+      totalEquipment: 2,
+      totalDocuments: 3,
+    });
+  });
+});

@@ -1,7 +1,10 @@
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import type { Session } from "@supabase/supabase-js";
-import { requestNotificationPermissionAsync } from "./notifications";
+import {
+  requestNotificationPermissionAsync,
+  triggerLoanPushDispatchAsync,
+} from "./notifications";
 import { getSupabaseClient } from "./supabase";
 import type { EquipmentLoanRow, EquipmentRow } from "./database.types";
 
@@ -9,14 +12,15 @@ export type LoanWithEquipment = EquipmentLoanRow & {
   equipment: Pick<EquipmentRow, "asset_code" | "name" | "category"> | null;
 };
 
-const equipmentFields = "id,asset_code,name,category,description,status,created_at";
+const equipmentFields =
+  "id,asset_code,name,category,description,image_url,status,created_at";
 const loanReminderType = "equipment_loan_due";
 
-export function isFrontOffice(session: Session | null): boolean {
-  return session?.user?.app_metadata?.role === "front_office";
+export function isAdmin(session: Session | null): boolean {
+  return session?.user?.app_metadata?.role === "admin";
 }
 
-async function addEquipmentDetails(
+export async function addEquipmentDetails(
   loans: EquipmentLoanRow[],
 ): Promise<LoanWithEquipment[]> {
   if (loans.length === 0) return [];
@@ -36,6 +40,15 @@ async function addEquipmentDetails(
   }));
 }
 
+export async function getEquipmentCatalog(): Promise<EquipmentRow[]> {
+  const { data, error } = await getSupabaseClient()
+    .from("equipment")
+    .select(equipmentFields)
+    .order("name", { ascending: true });
+  if (error) throw error;
+  return data;
+}
+
 export async function getEquipmentByCode(assetCode: string) {
   const { data, error } = await getSupabaseClient()
     .from("equipment")
@@ -46,11 +59,24 @@ export async function getEquipmentByCode(assetCode: string) {
   return data;
 }
 
-export async function requestEquipmentLoan(assetCode: string): Promise<void> {
+export interface EquipmentLoanDetails {
+  purpose: string;
+  notes?: string | null;
+  plannedReturnAt?: string | null;
+}
+
+export async function requestEquipmentLoan(
+  assetCode: string,
+  details?: EquipmentLoanDetails,
+): Promise<void> {
   const { error } = await getSupabaseClient().rpc("request_equipment_loan", {
     p_asset_code: assetCode,
+    p_purpose: details?.purpose?.trim() || null,
+    p_notes: details?.notes?.trim() || null,
+    p_planned_return_at: details?.plannedReturnAt ?? null,
   });
   if (error) throw error;
+  void triggerLoanPushDispatchAsync({ assetCode, event: "loan_requested" });
 }
 
 export async function getMyLoans(userId: string): Promise<LoanWithEquipment[]> {
@@ -82,6 +108,10 @@ export async function decideEquipmentLoan(
     p_approve: approve,
   });
   if (error) throw error;
+  void triggerLoanPushDispatchAsync({
+    loanId,
+    event: approve ? "loan_approved" : "loan_rejected",
+  });
 }
 
 export async function requestEquipmentReturn(loanId: string): Promise<void> {
@@ -89,6 +119,7 @@ export async function requestEquipmentReturn(loanId: string): Promise<void> {
     p_loan_id: loanId,
   });
   if (error) throw error;
+  void triggerLoanPushDispatchAsync({ loanId, event: "return_requested" });
 }
 
 export async function decideEquipmentReturn(
@@ -100,6 +131,10 @@ export async function decideEquipmentReturn(
     p_accept: accept,
   });
   if (error) throw error;
+  void triggerLoanPushDispatchAsync({
+    loanId,
+    event: accept ? "loan_returned" : "return_rejected",
+  });
 }
 
 export async function enableLoanDueReminders(
@@ -131,34 +166,67 @@ export async function syncLoanDueReminders(
       )
       .map((loan) => [loan.id, loan]),
   );
+  const PRE_DUE_OFFSET_MS = 3 * 60 * 60 * 1000;
   const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-  const existingLoanReminders = new Map<string, string>();
+  const existingKeys = new Set<string>();
 
   for (const notification of scheduled) {
     const data = notification.content.data;
     if (data?.type !== loanReminderType || typeof data.loanId !== "string") continue;
-    if (activeLoans.has(data.loanId)) {
-      existingLoanReminders.set(data.loanId, notification.identifier);
-    } else {
+    if (!activeLoans.has(data.loanId)) {
       await Notifications.cancelScheduledNotificationAsync(notification.identifier);
+      continue;
     }
+    const slot = data.slot === "pre_due" ? "pre_due" : "due";
+    existingKeys.add(`${data.loanId}:${slot}`);
   }
 
   for (const [loanId, loan] of activeLoans) {
-    if (existingLoanReminders.has(loanId) || !loan.due_at) continue;
-    const dueDate = new Date(loan.due_at);
-    if (dueDate.getTime() <= Date.now()) continue;
+    if (!loan.due_at) continue;
+    const dueMs = new Date(loan.due_at).getTime();
+    if (!Number.isFinite(dueMs)) continue;
 
-    await Notifications.scheduleNotificationAsync({
-      content: {
+    const equipmentName = loan.equipment?.name ?? "Alat laboratorium";
+    const reminders: {
+      slot: "pre_due" | "due";
+      triggerMs: number;
+      title: string;
+      body: string;
+    }[] = [
+      {
+        slot: "pre_due",
+        triggerMs: dueMs - PRE_DUE_OFFSET_MS,
+        title: "Pengingat 3 jam sebelum tenggat",
+        body: `${equipmentName} harus dikembalikan dalam 3 jam.`,
+      },
+      {
+        slot: "due",
+        triggerMs: dueMs,
         title: "Tenggat pengembalian alat",
-        body: `${loan.equipment?.name ?? "Alat laboratorium"} harus dikembalikan hari ini.`,
-        data: { type: loanReminderType, screen: "/loans", loanId },
+        body: `${equipmentName} harus dikembalikan hari ini.`,
       },
-      trigger: {
-        type: Notifications.SchedulableTriggerInputTypes.DATE,
-        date: dueDate,
-      },
-    });
+    ];
+
+    for (const reminder of reminders) {
+      const key = `${loanId}:${reminder.slot}`;
+      if (existingKeys.has(key) || reminder.triggerMs <= Date.now()) continue;
+
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title: reminder.title,
+          body: reminder.body,
+          data: {
+            type: loanReminderType,
+            screen: "/loans",
+            loanId,
+            slot: reminder.slot,
+          },
+        },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          date: new Date(reminder.triggerMs),
+        },
+      });
+    }
   }
 }

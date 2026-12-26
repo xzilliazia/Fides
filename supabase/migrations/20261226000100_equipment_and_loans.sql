@@ -1,21 +1,31 @@
-create table public.equipment (
+-- Equipment inventory table.
+create table if not exists public.equipment (
   id uuid primary key default gen_random_uuid(),
   asset_code text not null unique check (asset_code = btrim(asset_code) and btrim(asset_code) <> ''),
   name text not null check (btrim(name) <> ''),
   category text,
   description text,
+  image_url text check (image_url is null or image_url ~* '^https?://'),
   status text not null default 'available'
     check (status in ('available', 'on_loan', 'maintenance', 'retired')),
   created_at timestamptz not null default now()
 );
 
-create table public.equipment_loans (
+alter table public.equipment
+  add column if not exists image_url text
+  check (image_url is null or image_url ~* '^https?://');
+
+-- Equipment loan requests and lifecycle metadata.
+create table if not exists public.equipment_loans (
   id uuid primary key default gen_random_uuid(),
   equipment_id uuid not null references public.equipment(id) on delete restrict,
   borrower_id uuid not null references auth.users(id) on delete restrict,
   borrower_email text,
   status text not null default 'pending'
     check (status in ('pending', 'approved', 'rejected', 'return_pending', 'return_rejected', 'returned')),
+  purpose text,
+  notes text,
+  planned_return_at timestamptz,
   requested_at timestamptz not null default now(),
   decided_at timestamptz,
   decided_by uuid,
@@ -40,15 +50,20 @@ create table public.equipment_loans (
   )
 );
 
-create unique index equipment_loans_one_active_loan_per_equipment
+alter table public.equipment_loans
+  add column if not exists purpose text,
+  add column if not exists notes text,
+  add column if not exists planned_return_at timestamptz;
+
+create unique index if not exists equipment_loans_one_active_loan_per_equipment
   on public.equipment_loans (equipment_id)
   where status in ('approved', 'return_pending', 'return_rejected');
 
-create unique index equipment_loans_one_active_request_per_borrower
+create unique index if not exists equipment_loans_one_active_request_per_borrower
   on public.equipment_loans (equipment_id, borrower_id)
   where status in ('pending', 'approved', 'return_pending', 'return_rejected');
 
-create index equipment_loans_borrower_requested_at
+create index if not exists equipment_loans_borrower_requested_at
   on public.equipment_loans (borrower_id, requested_at desc);
 
 alter table public.equipment enable row level security;
@@ -56,25 +71,41 @@ alter table public.equipment_loans enable row level security;
 
 revoke all on public.equipment from anon, authenticated;
 revoke all on public.equipment_loans from anon, authenticated;
-grant select on public.equipment to authenticated;
+grant select, insert, update, delete on public.equipment to authenticated;
 grant select on public.equipment_loans to authenticated;
 
+drop policy if exists "Authenticated users can view equipment" on public.equipment;
 create policy "Authenticated users can view equipment"
   on public.equipment
   for select
   to authenticated
   using (true);
 
-create policy "Borrowers and Front Office can view loans"
+drop policy if exists "Admin can manage equipment" on public.equipment;
+create policy "Admin can manage equipment"
+  on public.equipment
+  for all
+  to authenticated
+  using ((select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin')
+  with check ((select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+
+drop policy if exists "Borrowers and Admin can view loans" on public.equipment_loans;
+create policy "Borrowers and Admin can view loans"
   on public.equipment_loans
   for select
   to authenticated
   using (
     borrower_id = (select auth.uid())
-    or (select auth.jwt() -> 'app_metadata' ->> 'role') = 'front_office'
+    or (select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'
   );
 
-create or replace function public.request_equipment_loan(p_asset_code text)
+drop function if exists public.request_equipment_loan(text);
+create or replace function public.request_equipment_loan(
+  p_asset_code text,
+  p_purpose text default null,
+  p_notes text default null,
+  p_planned_return_at timestamptz default null
+)
 returns public.equipment_loans
 language plpgsql
 security definer
@@ -91,6 +122,10 @@ begin
 
   if nullif(btrim(p_asset_code), '') is null then
     raise exception using message = 'Equipment code is required.', errcode = '22023';
+  end if;
+
+  if p_planned_return_at is not null and p_planned_return_at > now() + interval '3 days' then
+    raise exception using message = 'Planned return date cannot exceed 2 days.', errcode = '22023';
   end if;
 
   select *
@@ -117,8 +152,22 @@ begin
     raise exception using message = 'You already have an active request for this equipment.', errcode = '23505';
   end if;
 
-  insert into public.equipment_loans (equipment_id, borrower_id, borrower_email)
-  values (v_equipment.id, v_user_id, auth.jwt() ->> 'email')
+  insert into public.equipment_loans (
+    equipment_id,
+    borrower_id,
+    borrower_email,
+    purpose,
+    notes,
+    planned_return_at
+  )
+  values (
+    v_equipment.id,
+    v_user_id,
+    auth.jwt() ->> 'email',
+    nullif(btrim(p_purpose), ''),
+    nullif(btrim(p_notes), ''),
+    p_planned_return_at
+  )
   returning * into v_loan;
 
   return v_loan;
@@ -136,8 +185,8 @@ declare
   v_equipment public.equipment%rowtype;
   v_now timestamptz := now();
 begin
-  if (auth.jwt() -> 'app_metadata' ->> 'role') is distinct from 'front_office' then
-    raise exception using message = 'Front Office access required.', errcode = '42501';
+  if (auth.jwt() -> 'app_metadata' ->> 'role') is distinct from 'admin' then
+    raise exception using message = 'Admin access required.', errcode = '42501';
   end if;
   if p_approve is null then
     raise exception using message = 'Approval decision is required.', errcode = '22023';
@@ -175,7 +224,7 @@ begin
       set status = 'approved',
           decided_at = v_now,
           decided_by = auth.uid(),
-          due_at = v_now + interval '7 days'
+          due_at = coalesce(v_loan.planned_return_at, v_now + interval '2 days')
       where id = v_loan.id
       returning * into v_loan;
   else
@@ -236,8 +285,8 @@ declare
   v_loan public.equipment_loans%rowtype;
   v_now timestamptz := now();
 begin
-  if (auth.jwt() -> 'app_metadata' ->> 'role') is distinct from 'front_office' then
-    raise exception using message = 'Front Office access required.', errcode = '42501';
+  if (auth.jwt() -> 'app_metadata' ->> 'role') is distinct from 'admin' then
+    raise exception using message = 'Admin access required.', errcode = '42501';
   end if;
   if p_accept is null then
     raise exception using message = 'Return decision is required.', errcode = '22023';
@@ -283,11 +332,11 @@ begin
 end;
 $$;
 
-revoke all on function public.request_equipment_loan(text) from public, anon;
+revoke all on function public.request_equipment_loan(text, text, text, timestamptz) from public, anon;
 revoke all on function public.decide_equipment_loan(uuid, boolean) from public, anon;
 revoke all on function public.request_equipment_return(uuid) from public, anon;
 revoke all on function public.decide_equipment_return(uuid, boolean) from public, anon;
-grant execute on function public.request_equipment_loan(text) to authenticated;
+grant execute on function public.request_equipment_loan(text, text, text, timestamptz) to authenticated;
 grant execute on function public.decide_equipment_loan(uuid, boolean) to authenticated;
 grant execute on function public.request_equipment_return(uuid) to authenticated;
 grant execute on function public.decide_equipment_return(uuid, boolean) to authenticated;

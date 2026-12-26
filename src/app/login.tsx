@@ -4,18 +4,18 @@ import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
-  ImageBackground,
   ScrollView,
-  SafeAreaView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import CustomInput from "../components/CustomInput";
 import PrimaryButton from "../components/PrimaryButton";
 import { COLORS, SIZES } from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
+import { triggerErrorHaptic } from "../services/haptics";
 
 const quickLinks: {
   id: string;
@@ -81,6 +81,7 @@ export default function LoginScreen() {
       setNotice("Berhasil masuk.");
       setNoticeIsError(false);
     } catch (error) {
+      void triggerErrorHaptic();
       setNotice(error instanceof Error ? error.message : "Autentikasi biometrik gagal.");
       setNoticeIsError(true);
       const stillAvailable = await hasStoredSession();
@@ -93,6 +94,7 @@ export default function LoginScreen() {
   const handleLogin = async () => {
     setNotice("");
     if (!email.trim() || !password) {
+      void triggerErrorHaptic();
       setNotice("Masukkan email dan kata sandi.");
       setNoticeIsError(true);
       return;
@@ -103,6 +105,7 @@ export default function LoginScreen() {
       setNotice("Berhasil masuk.");
       setNoticeIsError(false);
     } catch (error) {
+      void triggerErrorHaptic();
       setNotice(error instanceof Error ? error.message : "Gagal masuk.");
       setNoticeIsError(true);
     } finally {
@@ -111,16 +114,17 @@ export default function LoginScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
       >
-        <ImageBackground
-          source={require("../../assets/images/lab-bg.jpg")}
-          style={styles.headerWrapper}
-          imageStyle={styles.backgroundImage}
-        >
+        <View style={styles.headerWrapper}>
+          <Image
+            source={require("../../assets/images/lab-bg.jpg")}
+            style={styles.backgroundImage}
+            resizeMode="cover"
+          />
           <View style={styles.headerOverlay}>
             <Image
               source={require("../../assets/images/logo-fides.png")}
@@ -132,7 +136,7 @@ export default function LoginScreen() {
               <Text style={styles.logoText}>Fides</Text>
             </View>
           </View>
-        </ImageBackground>
+        </View>
 
         <View style={styles.cardContainer}>
           <Text style={styles.title}>Selamat datang</Text>
@@ -251,7 +255,13 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 40,
   },
   backgroundImage: {
-    resizeMode: "cover",
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    width: "100%",
+    height: "100%",
   },
   headerOverlay: {
     flex: 1,
