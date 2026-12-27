@@ -6,13 +6,15 @@ import * as Notifications from "expo-notifications";
 import { router, Stack, useRootNavigationState } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Platform, View } from "react-native";
+import { ActivityIndicator, AppState, Platform, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "../context/AuthContext";
 import {
   getNotificationRoute,
+  sendInstantLocalNotificationAsync,
   syncUserPushTokenAsync,
 } from "../services/notifications";
+import { getSupabaseClient } from "../services/supabase";
 
 void SplashScreen.preventAutoHideAsync().catch((error: unknown) => {
   console.error("Could not keep the splash screen visible.", error);
@@ -54,15 +56,93 @@ function RootNavigator() {
   const syncedPushUserId = useRef<string | null>(null);
 
   useEffect(() => {
-    if (loading || locked || !session?.user.id) {
+    const userId = session?.user.id;
+    if (loading || locked || !userId) {
       return;
     }
-    if (syncedPushUserId.current === session.user.id) {
+
+    let active = true;
+    const attemptSync = () => {
+      if (!active || syncedPushUserId.current === userId) {
+        return;
+      }
+      void syncUserPushTokenAsync(userId)
+        .then((token) => {
+          // Mark synced only after a real token is saved so failed/denied attempts retry on foreground.
+          if (active && token) {
+            syncedPushUserId.current = userId;
+          }
+        })
+        .catch(() => {
+          if (active && syncedPushUserId.current === userId) {
+            syncedPushUserId.current = null;
+          }
+        });
+    };
+
+    attemptSync();
+
+    const appStateSub = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") {
+        attemptSync();
+      }
+    });
+
+    return () => {
+      active = false;
+      appStateSub.remove();
+    };
+  }, [loading, locked, session?.user.id]);
+
+  useEffect(() => {
+    const userId = session?.user.id;
+    if (Platform.OS === "web" || loading || locked || !userId) {
       return;
     }
-    syncedPushUserId.current = session.user.id;
-    void syncUserPushTokenAsync(session.user.id).catch(() => undefined);
-  }, [loading, locked, session]);
+
+    let client;
+    try {
+      client = getSupabaseClient();
+    } catch {
+      return;
+    }
+
+    const channel = client
+      .channel(`notifications-live-${userId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "notifications",
+          filter: `user_id=eq.${userId}`,
+        },
+        (payload) => {
+          const row = payload.new as {
+            title?: unknown;
+            body?: unknown;
+            data?: unknown;
+          };
+          if (typeof row.title !== "string" || typeof row.body !== "string") {
+            return;
+          }
+          const data =
+            row.data && typeof row.data === "object"
+              ? (row.data as Record<string, unknown>)
+              : {};
+          void sendInstantLocalNotificationAsync({
+            title: row.title,
+            body: row.body,
+            data,
+          });
+        },
+      )
+      .subscribe();
+
+    return () => {
+      void client.removeChannel(channel);
+    };
+  }, [loading, locked, session?.user.id]);
 
   useEffect(() => {
     if (Platform.OS === "web") {

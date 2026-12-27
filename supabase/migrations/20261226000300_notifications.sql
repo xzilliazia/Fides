@@ -11,7 +11,7 @@ create table if not exists public.user_push_tokens (
 alter table public.user_push_tokens enable row level security;
 
 revoke all on public.user_push_tokens from anon, authenticated;
-grant select, insert, update, delete on public.user_push_tokens to authenticated;
+grant select, insert, update, delete on public.user_push_tokens to authenticated, service_role;
 
 drop policy if exists "Users can manage their own push tokens" on public.user_push_tokens;
 create policy "Users can manage their own push tokens"
@@ -40,6 +40,7 @@ alter table public.notifications enable row level security;
 
 revoke all on public.notifications from anon, authenticated;
 grant select, update on public.notifications to authenticated;
+grant select, insert, update, delete on public.notifications to service_role;
 
 drop policy if exists "Users can view their own notifications" on public.notifications;
 create policy "Users can view their own notifications"

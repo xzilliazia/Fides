@@ -1,8 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image as ExpoImage } from "expo-image";
 import { useFocusEffect, useRouter, type Href } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
+  AppState,
   Image,
   Pressable,
   ScrollView,
@@ -17,6 +18,7 @@ import { COLORS, SIZES } from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
 import { isAdmin } from "../services/loans";
 import { fetchUnreadNotificationCountAsync } from "../services/notifications";
+import { getSupabaseClient } from "../services/supabase";
 import { getUserAvatarUrl, getUserDisplayName } from "../services/userProfile";
 
 const TOP_BAR_HEIGHT = 64;
@@ -52,6 +54,48 @@ export default function HomeScreen() {
       };
     }, [userId]),
   );
+
+  useEffect(() => {
+    if (!userId) return;
+
+    const refreshCount = () => {
+      void fetchUnreadNotificationCountAsync(userId)
+        .then((count) => setUnreadCount(count))
+        .catch(() => undefined);
+    };
+
+    const appStateSub = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") {
+        refreshCount();
+      }
+    });
+
+    let client;
+    try {
+      client = getSupabaseClient();
+    } catch {
+      return () => appStateSub.remove();
+    }
+
+    const channel = client
+      .channel(`home-unread-${userId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "notifications",
+          filter: `user_id=eq.${userId}`,
+        },
+        refreshCount,
+      )
+      .subscribe();
+
+    return () => {
+      appStateSub.remove();
+      void client.removeChannel(channel);
+    };
+  }, [userId]);
 
   const displayName = getUserDisplayName(session);
   const avatarUrl = getUserAvatarUrl(session);

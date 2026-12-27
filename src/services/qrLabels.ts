@@ -2,6 +2,7 @@ import * as Print from "expo-print";
 import { Platform } from "react-native";
 import QRCode from "qrcode";
 import type { EquipmentRow } from "./database.types";
+import { runWithBackgroundLockSuspended } from "./sessionLockGuard";
 
 export interface QrMatrix {
   size: number;
@@ -192,5 +193,5 @@ export async function printEquipmentQrLabels(items: EquipmentRow[]): Promise<voi
     }
   }
 
-  await Print.printAsync({ html });
+  await runWithBackgroundLockSuspended(() => Print.printAsync({ html }));
 }

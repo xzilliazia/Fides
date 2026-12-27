@@ -1,6 +1,7 @@
 import type { Session } from "@supabase/supabase-js";
 import * as ImagePicker from "expo-image-picker";
 import { Platform } from "react-native";
+import { runWithBackgroundLockSuspended } from "./sessionLockGuard";
 import { getSupabaseClient } from "./supabase";
 
 const AVATAR_BUCKET = "avatars";
@@ -104,14 +105,16 @@ export async function pickAndUploadProfileAvatar(userId: string): Promise<string
     }
   }
 
-  const result = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ["images"],
-    allowsEditing: true,
-    aspect: [1, 1],
-    quality: AVATAR_IMAGE_QUALITY,
-    base64: true,
-    exif: false,
-  });
+  const result = await runWithBackgroundLockSuspended(() =>
+    ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: AVATAR_IMAGE_QUALITY,
+      base64: true,
+      exif: false,
+    }),
+  );
 
   if (result.canceled || !result.assets?.[0]?.uri) {
     return null;

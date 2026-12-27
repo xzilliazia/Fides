@@ -253,7 +253,11 @@ describe("AuthContext session security", () => {
       });
       expect(getAuth().locked).toBe(false);
 
-      // iOS backgrounding ("active" -> "inactive" -> "background") MUST lock.
+      // Entering background does NOT lock immediately within the 5-minute grace window.
+      const dateNowSpy = jest.spyOn(Date, "now");
+      const baseTime = 1_700_000_000_000;
+      dateNowSpy.mockReturnValue(baseTime);
+
       await act(async () => {
         for (const listener of activeListeners) listener("inactive");
       });
@@ -262,7 +266,26 @@ describe("AuthContext session security", () => {
       await act(async () => {
         for (const listener of activeListeners) listener("background");
       });
+      expect(getAuth().locked).toBe(false);
+
+      // Returning after 2 minutes stays unlocked.
+      dateNowSpy.mockReturnValue(baseTime + 2 * 60 * 1000);
+      await act(async () => {
+        for (const listener of activeListeners) listener("active");
+      });
+      expect(getAuth().locked).toBe(false);
+
+      // Returning after 5+ minutes in background locks the session.
+      dateNowSpy.mockReturnValue(baseTime + 3 * 60 * 1000);
+      await act(async () => {
+        for (const listener of activeListeners) listener("background");
+      });
+      dateNowSpy.mockReturnValue(baseTime + 9 * 60 * 1000);
+      await act(async () => {
+        for (const listener of activeListeners) listener("active");
+      });
       expect(getAuth().locked).toBe(true);
+      dateNowSpy.mockRestore();
     } finally {
       AppState.addEventListener = originalAddEventListener;
       Object.defineProperty(AppState, "currentState", {

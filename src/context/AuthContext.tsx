@@ -2,6 +2,10 @@ import type { Session, User } from "@supabase/supabase-js";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { authenticateLocally, isBiometricAvailable } from "../services/localAuthentication";
+import {
+  isBackgroundLockSuspended,
+  shouldLockAfterBackground,
+} from "../services/sessionLockGuard";
 import { getSupabaseClient } from "../services/supabase";
 import {
   getBiometricLoginEnabled,
@@ -49,6 +53,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const biometricEnabledRef = useRef(false);
   // Prevents onAuthStateChange from clearing loading before initial biometric lock state is resolved.
   const bootstrappedRef = useRef(false);
+  // Tracks when the app entered background so biometric lock only triggers after the grace window.
+  const backgroundedAtRef = useRef<number | null>(null);
 
   useEffect(() => {
     biometricEnabledRef.current = biometricLoginEnabled;
@@ -191,9 +197,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     let previousState = AppState.currentState;
     const subscription = AppState.addEventListener("change", (nextState) => {
-      // Lock only when transitioning into background from foreground/inactive; transient prompts never emit "background".
-      if (previousState !== "background" && nextState === "background" && biometricLoginEnabled) {
-        setLocked(true);
+      if (previousState !== "background" && nextState === "background") {
+        // Ignore transitions triggered by external pickers or print dialogs.
+        backgroundedAtRef.current = isBackgroundLockSuspended() ? null : Date.now();
+      } else if (nextState === "active") {
+        const shouldLock = shouldLockAfterBackground(
+          backgroundedAtRef.current,
+          Date.now(),
+          biometricLoginEnabled,
+          isBackgroundLockSuspended(),
+        );
+        backgroundedAtRef.current = null;
+        if (shouldLock) {
+          setLocked(true);
+        }
       }
       previousState = nextState;
     });

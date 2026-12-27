@@ -16,6 +16,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { COLORS, SIZES } from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
 import { isBiometricAvailable } from "../services/localAuthentication";
+import { syncUserPushTokenDetailedAsync } from "../services/notifications";
 import {
   AVATAR_COOLDOWN_DAYS,
   getAvatarCooldownStatus,
@@ -35,6 +36,9 @@ export default function ProfileScreen() {
   const [hardwareSupported, setHardwareSupported] = useState<boolean | null>(
     Platform.OS === "web" ? false : null,
   );
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushNotice, setPushNotice] = useState("");
+  const [pushNoticeIsError, setPushNoticeIsError] = useState(false);
   const [error, setError] = useState("");
 
   const displayName = getUserDisplayName(session);
@@ -98,6 +102,23 @@ export default function ProfileScreen() {
       setError(reason instanceof Error ? reason.message : "Pengaturan biometrik gagal disimpan.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleSyncPush() {
+    if (!session?.user.id) {
+      setPushNotice("Sesi tidak ditemukan. Masuk ulang terlebih dahulu.");
+      setPushNoticeIsError(true);
+      return;
+    }
+    setPushBusy(true);
+    setPushNotice("");
+    try {
+      const status = await syncUserPushTokenDetailedAsync(session.user.id);
+      setPushNotice(status.message);
+      setPushNoticeIsError(!status.ok);
+    } finally {
+      setPushBusy(false);
     }
   }
 
@@ -225,6 +246,38 @@ export default function ProfileScreen() {
           ID. Nonaktifkan pengaturan ini untuk menghapus sesi biometrik tersimpan.
         </Text>
         {error ? <Text style={styles.error}>{error}</Text> : null}
+
+        <Text style={styles.sectionTitle}>Notifikasi Push</Text>
+        <View style={styles.pushCard}>
+          <Text style={styles.settingDescription}>
+            Sinkronkan token perangkat agar notifikasi peminjaman tetap masuk saat aplikasi ditutup.
+          </Text>
+          <Pressable
+            style={({ pressed }) => [
+              styles.pushButton,
+              pushBusy && styles.pushButtonDisabled,
+              pressed && !pushBusy && styles.pressed,
+            ]}
+            onPress={() => void handleSyncPush()}
+            disabled={pushBusy}
+            accessibilityRole="button"
+            accessibilityLabel="Aktifkan atau sinkronkan push notification"
+          >
+            {pushBusy ? (
+              <ActivityIndicator color={COLORS.card} size="small" />
+            ) : (
+              <Ionicons name="notifications-outline" size={18} color={COLORS.card} />
+            )}
+            <Text style={styles.pushButtonText}>
+              {pushBusy ? "Menyinkronkan..." : "Aktifkan / Sinkronkan Push"}
+            </Text>
+          </Pressable>
+          {pushNotice ? (
+            <Text style={pushNoticeIsError ? styles.pushError : styles.pushSuccess}>
+              {pushNotice}
+            </Text>
+          ) : null}
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -403,6 +456,42 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     marginTop: 16,
+  },
+  pushCard: {
+    padding: 16,
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: SIZES.cardRadius,
+    gap: 12,
+  },
+  pushButton: {
+    minHeight: 46,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderRadius: SIZES.radius,
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: 14,
+  },
+  pushButtonDisabled: {
+    opacity: 0.6,
+  },
+  pushButtonText: {
+    color: COLORS.card,
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  pushSuccess: {
+    color: "#1B5E20",
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  pushError: {
+    color: "#B3261E",
+    fontSize: 13,
+    lineHeight: 18,
   },
   pressed: {
     opacity: 0.75,

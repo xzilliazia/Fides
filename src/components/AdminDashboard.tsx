@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { type Href, useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
+  AppState,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -14,6 +15,7 @@ import {
   type AdminDashboardStats,
   getAdminDashboardStats,
 } from "../services/admin";
+import { getSupabaseClient } from "../services/supabase";
 
 const EMPTY_STATS: AdminDashboardStats = {
   pendingRequests: 0,
@@ -114,6 +116,50 @@ export default function AdminDashboard({ displayName }: AdminDashboardProps) {
     }, [loadStats]),
   );
 
+  useEffect(() => {
+    const appStateSub = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") {
+        void loadStats(false);
+      }
+    });
+
+    let client;
+    try {
+      client = getSupabaseClient();
+    } catch {
+      return () => appStateSub.remove();
+    }
+
+    const channel = client
+      .channel("admin-dashboard-stats")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "equipment_loans" },
+        () => void loadStats(false),
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "lab_bookings" },
+        () => void loadStats(false),
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "equipment" },
+        () => void loadStats(false),
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "lab_documents" },
+        () => void loadStats(false),
+      )
+      .subscribe();
+
+    return () => {
+      appStateSub.remove();
+      void client.removeChannel(channel);
+    };
+  }, [loadStats]);
+
   return (
     <ScrollView
       contentContainerStyle={styles.content}
@@ -137,7 +183,21 @@ export default function AdminDashboard({ displayName }: AdminDashboardProps) {
       </View>
 
       <View style={styles.body}>
-        <Text style={styles.sectionTitle}>Ringkasan</Text>
+        <View style={styles.sectionHeaderRow}>
+          <Text style={styles.sectionTitleInline}>Ringkasan</Text>
+          <Pressable
+            style={({ pressed }) => [styles.refreshButton, pressed && styles.pressed]}
+            onPress={() => void loadStats(true)}
+            disabled={refreshing}
+            accessibilityRole="button"
+            accessibilityLabel="Perbarui ringkasan admin"
+          >
+            <Ionicons name="refresh-outline" size={16} color={COLORS.primary} />
+            <Text style={styles.refreshButtonText}>
+              {refreshing ? "Memuat..." : "Perbarui"}
+            </Text>
+          </Pressable>
+        </View>
         <View style={styles.statsGrid}>
           <StatCard
             label="Menunggu"
@@ -232,6 +292,33 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "700",
     marginBottom: 12,
+  },
+  sectionHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
+  },
+  sectionTitleInline: {
+    color: COLORS.textPrimary,
+    fontSize: 18,
+    fontWeight: "700",
+  },
+  refreshButton: {
+    minHeight: 38,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    borderRadius: SIZES.radius,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.card,
+  },
+  refreshButtonText: {
+    color: COLORS.primary,
+    fontSize: 13,
+    fontWeight: "600",
   },
   menuSectionTitle: {
     marginTop: 24,

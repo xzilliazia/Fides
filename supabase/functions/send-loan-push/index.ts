@@ -1,4 +1,4 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2";
 
 const EXPO_PUSH_ENDPOINT = "https://exp.host/--/api/v2/push/send";
 
@@ -32,7 +32,9 @@ Deno.serve(async (request) => {
     });
   }
 
-  const supabase = createClient(supabaseUrl, serviceRoleKey);
+  const supabase = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
   const payload = (await request.json().catch(() => ({}))) as RequestBody;
 
   let notifications: NotificationRecord[] = [];
@@ -45,6 +47,7 @@ Deno.serve(async (request) => {
       .eq("id", payload.notificationId)
       .maybeSingle();
     if (error) {
+      console.error("Failed to fetch notification by id:", error.message);
       return new Response(JSON.stringify({ error: error.message }), {
         status: 500,
         headers: { "Content-Type": "application/json" },
@@ -62,6 +65,7 @@ Deno.serve(async (request) => {
       .order("created_at", { ascending: false })
       .limit(20);
     if (error) {
+      console.error("Failed to fetch notification by id:", error.message);
       return new Response(JSON.stringify({ error: error.message }), {
         status: 500,
         headers: { "Content-Type": "application/json" },
@@ -84,6 +88,7 @@ Deno.serve(async (request) => {
     .in("user_id", userIds);
 
   if (tokenError) {
+    console.error("Failed to fetch push tokens:", tokenError.message);
     return new Response(JSON.stringify({ error: tokenError.message }), {
       status: 500,
       headers: { "Content-Type": "application/json" },

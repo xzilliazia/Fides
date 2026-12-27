@@ -8,6 +8,7 @@ import type {
   LabDocumentRow,
 } from "./database.types";
 import { addEquipmentDetails, type LoanWithEquipment } from "./loans";
+import { runWithBackgroundLockSuspended } from "./sessionLockGuard";
 import { getSupabaseClient } from "./supabase";
 import { decodeBase64ToBytes } from "./userProfile";
 
@@ -188,14 +189,16 @@ export async function pickAndUploadEquipmentImage(
     }
   }
 
-  const result = await ImagePicker.launchImageLibraryAsync({
-    mediaTypes: ["images"],
-    allowsEditing: true,
-    aspect: [1, 1],
-    quality: IMAGE_UPLOAD_QUALITY,
-    base64: true,
-    exif: false,
-  });
+  const result = await runWithBackgroundLockSuspended(() =>
+    ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: IMAGE_UPLOAD_QUALITY,
+      base64: true,
+      exif: false,
+    }),
+  );
 
   if (result.canceled || !result.assets?.[0]?.uri) {
     return null;
@@ -286,15 +289,17 @@ export async function deleteOrArchiveEquipment(
 
 /** Picks a PDF, DOCX, or image document and uploads it to lab-documents storage. */
 export async function pickAndUploadLabDocument(): Promise<UploadedLabDocumentFile | null> {
-  const result = await DocumentPicker.getDocumentAsync({
-    type: [
-      "application/pdf",
-      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      "image/jpeg",
-      "image/png",
-    ],
-    copyToCacheDirectory: true,
-  });
+  const result = await runWithBackgroundLockSuspended(() =>
+    DocumentPicker.getDocumentAsync({
+      type: [
+        "application/pdf",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "image/jpeg",
+        "image/png",
+      ],
+      copyToCacheDirectory: true,
+    }),
+  );
 
   if (result.canceled || !result.assets?.[0]?.uri) {
     return null;

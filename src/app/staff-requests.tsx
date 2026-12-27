@@ -1,8 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -11,6 +12,10 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import DateSinceFilterModal from "../components/DateSinceFilterModal";
+import FilterDropdownModal, {
+  type FilterDropdownOption,
+} from "../components/FilterDropdownModal";
 import PrimaryButton from "../components/PrimaryButton";
 import SearchBar from "../components/SearchBar";
 import { COLORS, SIZES } from "../constants/theme";
@@ -37,18 +42,22 @@ import {
   isAdmin,
   type LoanWithEquipment,
 } from "../services/loans";
+import { getSupabaseClient } from "../services/supabase";
+import {
+  type DateFilterValue,
+  createDefaultDateFilter,
+  matchesDateSinceFilter,
+} from "../utils/dateFilter";
 
 type AdminTab = "equipment" | "lab";
 type LoanFilter = "action" | "active" | "completed" | "all";
 
-const FILTER_OPTIONS: LoanFilter[] = ["action", "active", "completed", "all"];
-
-const FILTER_LABELS: Record<LoanFilter, string> = {
-  action: "Perlu Tindakan",
-  active: "Aktif",
-  completed: "Selesai",
-  all: "Semua",
-};
+const STATUS_FILTER_OPTIONS: FilterDropdownOption<LoanFilter>[] = [
+  { value: "action", label: "Perlu Tindakan" },
+  { value: "active", label: "Aktif" },
+  { value: "completed", label: "Selesai" },
+  { value: "all", label: "Semua" },
+];
 
 const STATUS_LABELS: Record<EquipmentLoanStatus, string> = {
   pending: "Menunggu persetujuan",
@@ -105,6 +114,9 @@ export default function StaffRequestsScreen() {
   const [loans, setLoans] = useState<LoanWithEquipment[]>([]);
   const [labBookings, setLabBookings] = useState<LabBookingRow[]>([]);
   const [selectedFilter, setSelectedFilter] = useState<LoanFilter>("action");
+  const [dateFilter, setDateFilter] = useState<DateFilterValue>(() =>
+    createDefaultDateFilter(),
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -146,6 +158,42 @@ export default function StaffRequestsScreen() {
       void reload(false);
     }, [reload]),
   );
+
+  useEffect(() => {
+    if (!authorized) return;
+
+    const appStateSub = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") {
+        void reload(false);
+      }
+    });
+
+    let client;
+    try {
+      client = getSupabaseClient();
+    } catch {
+      return () => appStateSub.remove();
+    }
+
+    const channel = client
+      .channel("admin-staff-requests")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "equipment_loans" },
+        () => void reload(false),
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "lab_bookings" },
+        () => void reload(false),
+      )
+      .subscribe();
+
+    return () => {
+      appStateSub.remove();
+      void client.removeChannel(channel);
+    };
+  }, [authorized, reload]);
 
   async function handleEquipmentDecision(loan: LoanWithEquipment, accept: boolean) {
     setBusyId(loan.id);
@@ -212,6 +260,7 @@ export default function StaffRequestsScreen() {
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const visibleLoans = loans.filter((loan) => {
     if (!matchesEquipmentFilter(loan.status, selectedFilter)) return false;
+    if (!matchesDateSinceFilter(loan.requested_at, dateFilter)) return false;
     if (!normalizedQuery) return true;
     return [
       loan.equipment?.name,
@@ -224,6 +273,7 @@ export default function StaffRequestsScreen() {
 
   const visibleBookings = labBookings.filter((booking) => {
     if (!matchesLabFilter(booking.status, selectedFilter)) return false;
+    if (!matchesDateSinceFilter(booking.booking_date, dateFilter)) return false;
     if (!normalizedQuery) return true;
     return [
       booking.lab_label,
@@ -300,27 +350,18 @@ export default function StaffRequestsScreen() {
               }
             />
 
-            <View style={styles.filterRow}>
-              {FILTER_OPTIONS.map((filter) => {
-                const active = selectedFilter === filter;
-                return (
-                  <Pressable
-                    key={filter}
-                    style={({ pressed }) => [
-                      styles.filterButton,
-                      active && styles.filterButtonActive,
-                      pressed && styles.pressed,
-                    ]}
-                    onPress={() => setSelectedFilter(filter)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: active }}
-                  >
-                    <Text style={[styles.filterText, active && styles.filterTextActive]}>
-                      {FILTER_LABELS[filter]}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+            <View style={styles.dropdownRow}>
+              <FilterDropdownModal
+                label="Status"
+                modalTitle="Filter Status"
+                value={selectedFilter}
+                options={STATUS_FILTER_OPTIONS}
+                onChange={setSelectedFilter}
+              />
+              <DateSinceFilterModal
+                value={dateFilter}
+                onChange={setDateFilter}
+              />
             </View>
           </>
         )}
@@ -502,19 +543,7 @@ const styles = StyleSheet.create({
   tabButtonActive: { backgroundColor: "#101827", borderColor: "#101827" },
   tabText: { color: COLORS.textSecondary, fontSize: 14, fontWeight: "600" },
   tabTextActive: { color: COLORS.card },
-  filterRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
-  filterButton: {
-    minHeight: 44,
-    paddingHorizontal: 14,
-    justifyContent: "center",
-    borderRadius: SIZES.radius,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.card,
-  },
-  filterButtonActive: { backgroundColor: "#101827", borderColor: "#101827" },
-  filterText: { color: COLORS.textSecondary, fontSize: 13, fontWeight: "600" },
-  filterTextActive: { color: COLORS.card },
+  dropdownRow: { flexDirection: "row", gap: 10, marginBottom: 12 },
   spinner: { marginTop: 20 },
   requestCard: {
     padding: 16,
