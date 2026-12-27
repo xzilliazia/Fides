@@ -30,8 +30,16 @@ create table if not exists public.notifications (
   body text not null check (btrim(body) <> ''),
   data jsonb not null default '{}'::jsonb,
   read_at timestamptz,
+  push_sent_at timestamptz,
   created_at timestamptz not null default now()
 );
+
+alter table public.notifications
+  add column if not exists push_sent_at timestamptz;
+
+create index if not exists notifications_unsent_push_idx
+  on public.notifications (created_at desc)
+  where push_sent_at is null;
 
 create index if not exists notifications_user_created_at_idx
   on public.notifications (user_id, created_at desc);

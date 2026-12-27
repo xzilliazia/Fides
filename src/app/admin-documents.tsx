@@ -1,12 +1,15 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Text,
   TextInput,
@@ -16,6 +19,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import PrimaryButton from "../components/PrimaryButton";
 import { COLORS, SIZES } from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
+import { useSupabaseRealtime } from "../hooks/useSupabaseRealtime";
 import {
   confirmAdminAction,
   createLabDocument,
@@ -43,6 +47,7 @@ const CATEGORY_LABELS: Record<CategoryFilter, string> = {
 
 export default function AdminDocumentsScreen() {
   const router = useRouter();
+  const modalScrollRef = useRef<ScrollViewInstance>(null);
   const { session } = useAuth();
   const authorized = isAdmin(session);
 
@@ -67,14 +72,14 @@ export default function AdminDocumentsScreen() {
   const [formError, setFormError] = useState("");
 
   const loadDocuments = useCallback(
-    async (isRefresh = false) => {
+    async (mode: "initial" | "refresh" | "silent" = "initial") => {
       if (!authorized) {
         setLoading(false);
         return;
       }
-      if (isRefresh) {
+      if (mode === "refresh") {
         setRefreshing(true);
-      } else {
+      } else if (mode === "initial") {
         setLoading(true);
       }
       setError("");
@@ -94,9 +99,16 @@ export default function AdminDocumentsScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      void loadDocuments(false);
+      void loadDocuments("initial");
     }, [loadDocuments]),
   );
+
+  useSupabaseRealtime({
+    channelName: "admin-lab-documents",
+    enabled: authorized,
+    tables: [{ table: "lab_documents" }],
+    onSync: () => void loadDocuments("silent"),
+  });
 
   function openCreateModal() {
     setEditingDoc(null);
@@ -164,7 +176,7 @@ export default function AdminDocumentsScreen() {
         setMessage("Dokumen baru berhasil ditambahkan.");
       }
       setModalVisible(false);
-      await loadDocuments(false);
+      await loadDocuments("silent");
     } catch (reason) {
       setFormError(
         reason instanceof Error ? reason.message : "Gagal menyimpan dokumen.",
@@ -187,7 +199,7 @@ export default function AdminDocumentsScreen() {
           try {
             await deleteLabDocument(doc.id);
             setMessage("Dokumen berhasil dihapus.");
-            await loadDocuments(false);
+            await loadDocuments("silent");
           } catch (reason) {
             setError(
               reason instanceof Error ? reason.message : "Gagal menghapus dokumen.",
@@ -248,7 +260,7 @@ export default function AdminDocumentsScreen() {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => void loadDocuments(true)}
+            onRefresh={() => void loadDocuments("refresh")}
             tintColor={COLORS.primary}
           />
         }
@@ -394,9 +406,17 @@ export default function AdminDocumentsScreen() {
         transparent
         onRequestClose={() => setModalVisible(false)}
       >
-        <View style={styles.modalBackdrop}>
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
           <View style={styles.modalSheet}>
-            <ScrollView contentContainerStyle={styles.modalContent}>
+            <ScrollView
+              ref={modalScrollRef}
+              contentContainerStyle={styles.modalContent}
+              keyboardShouldPersistTaps="handled"
+              automaticallyAdjustKeyboardInsets
+            >
               <Text style={styles.modalTitle}>
                 {editingDoc ? "Edit Dokumen" : "Tambah Dokumen"}
               </Text>
@@ -475,6 +495,12 @@ export default function AdminDocumentsScreen() {
                 style={[styles.input, styles.textArea]}
                 value={description}
                 onChangeText={setDescription}
+                onFocus={() =>
+                  setTimeout(
+                    () => modalScrollRef.current?.scrollToEnd({ animated: true }),
+                    150,
+                  )
+                }
                 placeholder="Ringkasan singkat isi dokumen"
                 multiline
               />
@@ -502,7 +528,7 @@ export default function AdminDocumentsScreen() {
               </View>
             </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );

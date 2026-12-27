@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import SearchBar from "../components/SearchBar";
 import { COLORS, SIZES } from "../constants/theme";
+import { useSupabaseRealtime } from "../hooks/useSupabaseRealtime";
 import type { EquipmentRow, EquipmentStatus } from "../services/database.types";
 import { getEquipmentCatalog } from "../services/loans";
 
@@ -149,10 +150,10 @@ export default function EquipmentCatalogScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
 
-  const loadCatalog = useCallback(async (isRefresh = false) => {
-    if (isRefresh) {
+  const loadCatalog = useCallback(async (mode: "initial" | "refresh" | "silent" = "initial") => {
+    if (mode === "refresh") {
       setRefreshing(true);
-    } else {
+    } else if (mode === "initial") {
       setLoading(true);
     }
     setError("");
@@ -173,9 +174,15 @@ export default function EquipmentCatalogScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      void loadCatalog(false);
+      void loadCatalog("initial");
     }, [loadCatalog]),
   );
+
+  useSupabaseRealtime({
+    channelName: "user-equipment-catalog",
+    tables: [{ table: "equipment" }],
+    onSync: () => void loadCatalog("silent"),
+  });
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const visibleItems = items.filter((item) => {
@@ -195,7 +202,7 @@ export default function EquipmentCatalogScreen() {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => void loadCatalog(true)}
+            onRefresh={() => void loadCatalog("refresh")}
             tintColor={COLORS.primary}
           />
         }
@@ -257,7 +264,7 @@ export default function EquipmentCatalogScreen() {
             <Text style={styles.errorText}>{error}</Text>
             <Pressable
               style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
-              onPress={() => void loadCatalog(false)}
+              onPress={() => void loadCatalog("initial")}
               accessibilityRole="button"
             >
               <Text style={styles.retryText}>Muat ulang</Text>

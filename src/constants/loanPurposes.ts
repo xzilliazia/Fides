@@ -149,6 +149,21 @@ export function splitLabSlot(slot: string): { startTime: string; endTime: string
   return { startTime: startTime.trim(), endTime: endTime.trim() };
 }
 
+export interface LabTimeRange {
+  startTime: string;
+  endTime: string;
+}
+
+/** Checks whether two half-open [start, end) HH:MM time ranges overlap. */
+export function rangesOverlap(
+  startA: string,
+  endA: string,
+  startB: string,
+  endB: string,
+): boolean {
+  return startA < endB && endA > startB;
+}
+
 /** Checks whether a HH:MM-HH:MM slot overlaps a [startTime, endTime) booking. */
 export function slotOverlapsBooking(
   slot: string,
@@ -156,5 +171,44 @@ export function slotOverlapsBooking(
   endTime: string,
 ): boolean {
   const { startTime: slotStart, endTime: slotEnd } = splitLabSlot(slot);
-  return slotStart < endTime && slotEnd > startTime;
+  return rangesOverlap(slotStart, slotEnd, startTime, endTime);
+}
+
+/** Returns true when the slot starting at startTime overlaps any approved booking. */
+export function isStartTimeBooked(
+  startTime: string,
+  bookings: readonly LabTimeRange[],
+): boolean {
+  const matchingSlot = LAB_TIME_SLOTS.find(
+    (slot) => splitLabSlot(slot).startTime === startTime,
+  );
+  if (!matchingSlot) return false;
+  return bookings.some((booking) =>
+    slotOverlapsBooking(matchingSlot, booking.startTime, booking.endTime),
+  );
+}
+
+/** Returns true when [startTime, endTime) is valid and does not overlap any booking. */
+export function isEndTimeAvailable(
+  startTime: string,
+  endTime: string,
+  bookings: readonly LabTimeRange[],
+): boolean {
+  if (!startTime || endTime <= startTime) return false;
+  return !bookings.some((booking) =>
+    rangesOverlap(startTime, endTime, booking.startTime, booking.endTime),
+  );
+}
+
+/** Finds the first single LAB time slot that does not overlap any approved booking. */
+export function findFirstAvailableLabRange(
+  bookings: readonly LabTimeRange[],
+): LabTimeRange | null {
+  const freeSlot = LAB_TIME_SLOTS.find(
+    (slot) =>
+      !bookings.some((booking) =>
+        slotOverlapsBooking(slot, booking.startTime, booking.endTime),
+      ),
+  );
+  return freeSlot ? splitLabSlot(freeSlot) : null;
 }

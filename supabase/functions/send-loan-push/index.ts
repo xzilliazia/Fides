@@ -36,51 +36,85 @@ Deno.serve(async (request) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const payload = (await request.json().catch(() => ({}))) as RequestBody;
+  const nowIso = new Date().toISOString();
 
   let notifications: NotificationRecord[] = [];
-  if (payload.record?.user_id) {
-    notifications = [payload.record];
-  } else if (payload.notificationId) {
+  if (payload.record?.id) {
+    // Atomically claim the row so duplicate triggers (Webhook + app invoke) never double-send.
     const { data, error } = await supabase
       .from("notifications")
-      .select("id,user_id,title,body,data")
-      .eq("id", payload.notificationId)
-      .maybeSingle();
+      .update({ push_sent_at: nowIso })
+      .eq("id", payload.record.id)
+      .is("push_sent_at", null)
+      .select("id,user_id,title,body,data");
     if (error) {
-      console.error("Failed to fetch notification by id:", error.message);
-      return new Response(JSON.stringify({ error: error.message }), {
-        status: 500,
-        headers: { "Content-Type": "application/json" },
-      });
-    }
-    if (data) notifications = [data as NotificationRecord];
-  } else {
-    // Fallback for direct post-RPC invocation: dispatch latest unread notifications created in the last 60s.
-    const cutoffIso = new Date(Date.now() - 60_000).toISOString();
-    const { data, error } = await supabase
-      .from("notifications")
-      .select("id,user_id,title,body,data")
-      .is("read_at", null)
-      .gte("created_at", cutoffIso)
-      .order("created_at", { ascending: false })
-      .limit(20);
-    if (error) {
-      console.error("Failed to fetch notification by id:", error.message);
+      console.error("Failed to claim notification by record id:", error.message);
       return new Response(JSON.stringify({ error: error.message }), {
         status: 500,
         headers: { "Content-Type": "application/json" },
       });
     }
     notifications = (data ?? []) as NotificationRecord[];
+  } else if (payload.notificationId) {
+    const { data, error } = await supabase
+      .from("notifications")
+      .update({ push_sent_at: nowIso })
+      .eq("id", payload.notificationId)
+      .is("push_sent_at", null)
+      .select("id,user_id,title,body,data");
+    if (error) {
+      console.error("Failed to claim notification by id:", error.message);
+      return new Response(JSON.stringify({ error: error.message }), {
+        status: 500,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    notifications = (data ?? []) as NotificationRecord[];
+  } else {
+    // Fallback for direct post-RPC invocation: dispatch latest unsent unread notifications from the last 60s.
+    const cutoffIso = new Date(Date.now() - 60_000).toISOString();
+    const { data: candidates, error: candidateError } = await supabase
+      .from("notifications")
+      .select("id")
+      .is("read_at", null)
+      .is("push_sent_at", null)
+      .gte("created_at", cutoffIso)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    if (candidateError) {
+      console.error("Failed to fetch unsent notifications:", candidateError.message);
+      return new Response(JSON.stringify({ error: candidateError.message }), {
+        status: 500,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    const candidateIds = (candidates ?? []).map((row) => row.id as string);
+    if (candidateIds.length > 0) {
+      const { data, error } = await supabase
+        .from("notifications")
+        .update({ push_sent_at: nowIso })
+        .in("id", candidateIds)
+        .is("push_sent_at", null)
+        .select("id,user_id,title,body,data");
+      if (error) {
+        console.error("Failed to claim unsent notifications:", error.message);
+        return new Response(JSON.stringify({ error: error.message }), {
+          status: 500,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      notifications = (data ?? []) as NotificationRecord[];
+    }
   }
 
   if (notifications.length === 0) {
-    return new Response(JSON.stringify({ sent: 0 }), {
+    return new Response(JSON.stringify({ sent: 0, deduplicated: true }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
     });
   }
 
+  const claimedIds = notifications.map((item) => item.id);
   const userIds = [...new Set(notifications.map((item) => item.user_id))];
   const { data: tokenRows, error: tokenError } = await supabase
     .from("user_push_tokens")
@@ -89,6 +123,10 @@ Deno.serve(async (request) => {
 
   if (tokenError) {
     console.error("Failed to fetch push tokens:", tokenError.message);
+    await supabase
+      .from("notifications")
+      .update({ push_sent_at: null })
+      .in("id", claimedIds);
     return new Response(JSON.stringify({ error: tokenError.message }), {
       status: 500,
       headers: { "Content-Type": "application/json" },
@@ -129,6 +167,13 @@ Deno.serve(async (request) => {
   });
 
   const resultText = await response.text();
+  if (!response.ok) {
+    console.error("Expo push failed:", response.status, resultText);
+    await supabase
+      .from("notifications")
+      .update({ push_sent_at: null })
+      .in("id", claimedIds);
+  }
   return new Response(resultText, {
     status: response.status,
     headers: { "Content-Type": "application/json" },

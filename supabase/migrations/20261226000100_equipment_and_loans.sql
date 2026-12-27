@@ -311,7 +311,14 @@ begin
       where id = v_loan.equipment_id and status = 'on_loan';
 
     if not found then
-      raise exception using message = 'Equipment loan state is inconsistent.', errcode = 'P0001';
+      -- Allow closing return_pending loans even if equipment was already archived or in maintenance.
+      perform 1
+        from public.equipment
+        where id = v_loan.equipment_id
+          and status in ('retired', 'maintenance', 'available');
+      if not found then
+        raise exception using message = 'Equipment loan state is inconsistent.', errcode = 'P0001';
+      end if;
     end if;
 
     update public.equipment_loans

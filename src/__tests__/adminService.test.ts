@@ -45,17 +45,53 @@ describe("admin service", () => {
   });
 
   it("deletes unused equipment directly", async () => {
+    const limit = jest.fn().mockResolvedValue({ data: [], error: null });
+    const inFilter = jest.fn().mockReturnValue({ limit });
+    const loanEq = jest.fn().mockReturnValue({ in: inFilter });
     const eq = jest.fn().mockResolvedValue({ error: null });
     const del = jest.fn().mockReturnValue({ eq });
     mockedGetSupabaseClient.mockReturnValue({
-      from: jest.fn().mockReturnValue({ delete: del }),
+      from: jest.fn((table: string) => {
+        if (table === "equipment_loans") {
+          return { select: jest.fn().mockReturnValue({ eq: loanEq }) };
+        }
+        return { delete: del };
+      }),
     });
 
     await expect(deleteOrArchiveEquipment("eq-1")).resolves.toBe("deleted");
     expect(eq).toHaveBeenCalledWith("id", "eq-1");
   });
 
+  it("blocks deleting equipment while an active loan exists", async () => {
+    const limit = jest
+      .fn()
+      .mockResolvedValue({ data: [{ id: "loan-1", status: "return_pending" }], error: null });
+    const inFilter = jest.fn().mockReturnValue({ limit });
+    const loanEq = jest.fn().mockReturnValue({ in: inFilter });
+    const del = jest.fn();
+    const update = jest.fn();
+
+    mockedGetSupabaseClient.mockReturnValue({
+      from: jest.fn((table: string) => {
+        if (table === "equipment_loans") {
+          return { select: jest.fn().mockReturnValue({ eq: loanEq }) };
+        }
+        return { delete: del, update };
+      }),
+    });
+
+    await expect(deleteOrArchiveEquipment("eq-active")).rejects.toThrow(
+      "Alat sedang dipinjam atau masih memiliki pengajuan aktif.",
+    );
+    expect(del).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
+
   it("archives equipment as retired on foreign-key constraint violation", async () => {
+    const limit = jest.fn().mockResolvedValue({ data: [], error: null });
+    const inFilter = jest.fn().mockReturnValue({ limit });
+    const loanEq = jest.fn().mockReturnValue({ in: inFilter });
     const deleteEq = jest
       .fn()
       .mockResolvedValue({ error: { code: "23503", message: "foreign key" } });
@@ -63,9 +99,14 @@ describe("admin service", () => {
     const update = jest.fn().mockReturnValue({ eq: updateEq });
 
     mockedGetSupabaseClient.mockReturnValue({
-      from: jest.fn().mockReturnValue({
-        delete: jest.fn().mockReturnValue({ eq: deleteEq }),
-        update,
+      from: jest.fn((table: string) => {
+        if (table === "equipment_loans") {
+          return { select: jest.fn().mockReturnValue({ eq: loanEq }) };
+        }
+        return {
+          delete: jest.fn().mockReturnValue({ eq: deleteEq }),
+          update,
+        };
       }),
     });
 

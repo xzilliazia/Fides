@@ -79,6 +79,7 @@ export type NotificationRow = {
   body: string;
   data: Record<string, unknown>;
   read_at: string | null;
+  push_sent_at?: string | null;
   created_at: string;
 };
 

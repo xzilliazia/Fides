@@ -4,18 +4,17 @@
     "slug": "Fides",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/fideslogo.png",
+    "icon": "./assets/images/fides-app-icon.png",
     "scheme": "fides",
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon"
     },
     "android": {
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "backgroundColor": "#F3F4F6",
+        "foregroundImage": "./assets/images/fides-adaptive-foreground.png"
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.fides.fides",

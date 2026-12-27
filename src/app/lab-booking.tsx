@@ -9,6 +9,7 @@ import { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -23,6 +24,7 @@ import {
   slotOverlapsBooking,
 } from "../constants/loanPurposes";
 import { COLORS, SIZES } from "../constants/theme";
+import { useSupabaseRealtime } from "../hooks/useSupabaseRealtime";
 import type { LabBookingRow } from "../services/database.types";
 import { getApprovedLabBookingsByDate } from "../services/labBookings";
 
@@ -160,10 +162,15 @@ export default function LabBookingScreen() {
   });
   const [approvedBookings, setApprovedBookings] = useState<LabBookingRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
 
-  const loadBookings = useCallback(async () => {
-    setLoading(true);
+  const loadBookings = useCallback(async (mode: "initial" | "refresh" | "silent" = "initial") => {
+    if (mode === "refresh") {
+      setRefreshing(true);
+    } else if (mode === "initial") {
+      setLoading(true);
+    }
     setError("");
     try {
       setApprovedBookings(await getApprovedLabBookingsByDate(bookingDate));
@@ -173,14 +180,21 @@ export default function LabBookingScreen() {
       );
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [bookingDate]);
 
   useFocusEffect(
     useCallback(() => {
-      void loadBookings();
+      void loadBookings("initial");
     }, [loadBookings]),
   );
+
+  useSupabaseRealtime({
+    channelName: `lab-booking-slots-${bookingDate}`,
+    tables: [{ table: "lab_bookings" }],
+    onSync: () => void loadBookings("silent"),
+  });
 
   function handleBackPress() {
     if (router.canGoBack()) {
@@ -212,7 +226,16 @@ export default function LabBookingScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void loadBookings("refresh")}
+            tintColor={COLORS.primary}
+          />
+        }
+      >
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Kembali"

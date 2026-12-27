@@ -1,9 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Text,
   TextInput,
@@ -28,6 +31,7 @@ function readParam(value: string | string[] | undefined): string {
 
 export default function EquipmentLoanFormScreen() {
   const router = useRouter();
+  const scrollViewRef = useRef<ScrollViewInstance>(null);
   const params = useLocalSearchParams<{
     assetCode?: string | string[];
     name?: string | string[];
@@ -92,7 +96,17 @@ export default function EquipmentLoanFormScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 16 : 0}
+      >
+        <ScrollView
+          ref={scrollViewRef}
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+        >
         <Pressable
           style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
           onPress={() => router.back()}
@@ -161,6 +175,12 @@ export default function EquipmentLoanFormScreen() {
           style={[styles.input, styles.textArea]}
           value={notes}
           onChangeText={setNotes}
+          onFocus={() =>
+            setTimeout(
+              () => scrollViewRef.current?.scrollToEnd({ animated: true }),
+              150,
+            )
+          }
           placeholder="Contoh: Digunakan untuk demo praktikum jaringan di Lab A/B"
           placeholderTextColor={COLORS.textSecondary}
           multiline
@@ -175,18 +195,20 @@ export default function EquipmentLoanFormScreen() {
           isLoading={submitting}
           style={styles.submitButton}
         />
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
+  flex: { flex: 1 },
   content: {
     flexGrow: 1,
     paddingHorizontal: 20,
     paddingTop: 12,
-    paddingBottom: 32,
+    paddingBottom: 48,
     width: "100%",
     maxWidth: 560,
     alignSelf: "center",

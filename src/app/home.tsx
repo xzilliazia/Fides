@@ -1,9 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Image as ExpoImage } from "expo-image";
 import { useFocusEffect, useRouter, type Href } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import {
-  AppState,
   Image,
   Pressable,
   ScrollView,
@@ -16,9 +15,9 @@ import AdminDashboard from "../components/AdminDashboard";
 import ProfileMenu from "../components/ProfileMenu";
 import { COLORS, SIZES } from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
+import { useSupabaseRealtime } from "../hooks/useSupabaseRealtime";
 import { isAdmin } from "../services/loans";
 import { fetchUnreadNotificationCountAsync } from "../services/notifications";
-import { getSupabaseClient } from "../services/supabase";
 import { getUserAvatarUrl, getUserDisplayName } from "../services/userProfile";
 
 const TOP_BAR_HEIGHT = 64;
@@ -55,47 +54,19 @@ export default function HomeScreen() {
     }, [userId]),
   );
 
-  useEffect(() => {
-    if (!userId) return;
-
-    const refreshCount = () => {
+  useSupabaseRealtime({
+    channelName: `home-unread-${userId ?? "anon"}`,
+    enabled: Boolean(userId),
+    tables: userId
+      ? [{ table: "notifications", filter: `user_id=eq.${userId}` }]
+      : [],
+    onSync: () => {
+      if (!userId) return;
       void fetchUnreadNotificationCountAsync(userId)
         .then((count) => setUnreadCount(count))
         .catch(() => undefined);
-    };
-
-    const appStateSub = AppState.addEventListener("change", (nextState) => {
-      if (nextState === "active") {
-        refreshCount();
-      }
-    });
-
-    let client;
-    try {
-      client = getSupabaseClient();
-    } catch {
-      return () => appStateSub.remove();
-    }
-
-    const channel = client
-      .channel(`home-unread-${userId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "notifications",
-          filter: `user_id=eq.${userId}`,
-        },
-        refreshCount,
-      )
-      .subscribe();
-
-    return () => {
-      appStateSub.remove();
-      void client.removeChannel(channel);
-    };
-  }, [userId]);
+    },
+  });
 
   const displayName = getUserDisplayName(session);
   const avatarUrl = getUserAvatarUrl(session);

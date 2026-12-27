@@ -11,11 +11,9 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "../context/AuthContext";
 import {
   getNotificationRoute,
-  sendInstantLocalNotificationAsync,
   syncUserPushTokenAsync,
 } from "../services/notifications";
 import { requestStartupPermissionsAsync } from "../services/permissions";
-import { getSupabaseClient } from "../services/supabase";
 
 void SplashScreen.preventAutoHideAsync().catch((error: unknown) => {
   console.error("Could not keep the splash screen visible.", error);
@@ -110,56 +108,6 @@ function RootNavigator() {
       appStateSub.remove();
     };
   }, [permissionsReady, loading, locked, session?.user.id]);
-
-  useEffect(() => {
-    const userId = session?.user.id;
-    if (Platform.OS === "web" || loading || locked || !userId) {
-      return;
-    }
-
-    let client;
-    try {
-      client = getSupabaseClient();
-    } catch {
-      return;
-    }
-
-    const channel = client
-      .channel(`notifications-live-${userId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "notifications",
-          filter: `user_id=eq.${userId}`,
-        },
-        (payload) => {
-          const row = payload.new as {
-            title?: unknown;
-            body?: unknown;
-            data?: unknown;
-          };
-          if (typeof row.title !== "string" || typeof row.body !== "string") {
-            return;
-          }
-          const data =
-            row.data && typeof row.data === "object"
-              ? (row.data as Record<string, unknown>)
-              : {};
-          void sendInstantLocalNotificationAsync({
-            title: row.title,
-            body: row.body,
-            data,
-          });
-        },
-      )
-      .subscribe();
-
-    return () => {
-      void client.removeChannel(channel);
-    };
-  }, [loading, locked, session?.user.id]);
 
   useEffect(() => {
     if (Platform.OS === "web") {

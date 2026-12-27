@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,6 +14,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import PrimaryButton from "../components/PrimaryButton";
 import { COLORS, SIZES } from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
+import { useSupabaseRealtime } from "../hooks/useSupabaseRealtime";
 import type { LabBookingRow, LabBookingStatus } from "../services/database.types";
 import {
   triggerErrorHaptic,
@@ -80,14 +82,19 @@ export default function LoansScreen() {
   const [loans, setLoans] = useState<LoanWithEquipment[]>([]);
   const [labBookings, setLabBookings] = useState<LabBookingRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [busyLoanId, setBusyLoanId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [reminderError, setReminderError] = useState("");
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (mode: "initial" | "refresh" | "silent" = "initial") => {
     if (!userId) return;
-    setLoading(true);
+    if (mode === "refresh") {
+      setRefreshing(true);
+    } else if (mode === "initial") {
+      setLoading(true);
+    }
     setError("");
     setReminderError("");
     try {
@@ -111,14 +118,28 @@ export default function LoansScreen() {
       setError(reason instanceof Error ? reason.message : "Data peminjaman gagal dimuat.");
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   }, [userId]);
 
   useFocusEffect(
     useCallback(() => {
-      void reload();
+      void reload("initial");
     }, [reload]),
   );
+
+  useSupabaseRealtime({
+    channelName: `user-loans-${userId ?? "anon"}`,
+    enabled: Boolean(userId),
+    tables: userId
+      ? [
+          { table: "equipment_loans", filter: `borrower_id=eq.${userId}` },
+          { table: "lab_bookings", filter: `borrower_id=eq.${userId}` },
+          { table: "equipment" },
+        ]
+      : [],
+    onSync: () => void reload("silent"),
+  });
 
   async function handleReturnRequest(loan: LoanWithEquipment) {
     setBusyLoanId(loan.id);
@@ -129,7 +150,7 @@ export default function LoansScreen() {
       await requestEquipmentReturn(loan.id);
       void triggerSuccessHaptic();
       setMessage("Permintaan terkirim. Admin perlu memeriksa alat.");
-      await reload();
+      await reload("silent");
     } catch (reason) {
       void triggerErrorHaptic();
       setError(reason instanceof Error ? reason.message : "Permintaan pengembalian gagal.");
@@ -166,7 +187,16 @@ export default function LoansScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void reload("refresh")}
+            tintColor={COLORS.primary}
+          />
+        }
+      >
         <Pressable
           style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
           onPress={() => router.back()}

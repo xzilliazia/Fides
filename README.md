@@ -14,8 +14,8 @@
   <img src="https://img.shields.io/badge/Expo-~58.1.4-000020?style=flat-square&logo=expo&logoColor=white" alt="Expo ~58.1.4" />
   <img src="https://img.shields.io/badge/React%20Native-0.88.2-61DAFB?style=flat-square&logo=react&logoColor=0F172A" alt="React Native 0.88.2" />
   <img src="https://img.shields.io/badge/TypeScript-~6.0.3-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
-  <img src="https://img.shields.io/badge/Supabase-Auth%20%7C%20RLS%20%7C%20Storage-3ECF8E?style=flat-square&logo=supabase&logoColor=0F172A" alt="Supabase" />
-  <img src="https://img.shields.io/badge/Jest-9%2F9%20Suites%20Passed-16A34A?style=flat-square&logo=jest&logoColor=white" alt="Jest Tests" />
+  <img src="https://img.shields.io/badge/Supabase-Auth%20%7C%20RLS%20%7C%20Realtime%20%7C%20Storage%20%7C%20Edge-3ECF8E?style=flat-square&logo=supabase&logoColor=0F172A" alt="Supabase" />
+  <img src="https://img.shields.io/badge/Jest-13%2F13%20Suites%20(59%20Tests)-16A34A?style=flat-square&logo=jest&logoColor=white" alt="Jest Tests" />
 </p>
 
 ---
@@ -28,6 +28,20 @@
 - Validasi transaksi melalui **Row-Level Security (RLS)** dan fungsi **PostgreSQL RPC (`security definer`)**.
 - Autentikasi aman dengan penyimpanan sesi di **SecureStore** serta konfirmasi **Biometrik** (Sidik Jari / Face ID).
 - Generator **Label QR** siap cetak ukuran A4 langsung dari perangkat Admin.
+- Sinkronisasi **Supabase Realtime** (`postgres_changes`) otomatis di seluruh halaman dinamis dengan *debounce* 200ms serta **push notification FCM v1** tanpa duplikasi (`push_sent_at`).
+
+---
+
+## Stack Teknologi & Alasan Pemilihan
+
+| Lapisan | Teknologi | Alasan Pemilihan Teknis |
+| --- | --- | --- |
+| **Framework Mobile** | Expo SDK 58 (`~58.1.4`), React Native `0.88.2`, React `19.3.0` | Satu codebase TypeScript ke APK Android native dengan engine Hermes dan React Compiler untuk optimasi *re-render* otomatis. |
+| **Bahasa & Navigasi** | TypeScript `~6.0.3`, Expo Router `~58.1.1` (`Stack.Protected`) | Keamanan tipe dari skema DB hingga UI, serta pemisahan rute publik/privat yang deklaratif berdasarkan sesi & status kunci biometrik. |
+| **Backend & Realtime** | Supabase (PostgreSQL, Auth, RLS, Storage, Realtime, Edge Functions) | Transaksi ACID anti-*double booking* (`FOR UPDATE`), kontrol akses server (`app_metadata.role`), WebSocket *realtime*, dan penyimpanan file terkelola tanpa server REST manual. |
+| **Keamanan & Biometrik** | `expo-secure-store`, `expo-local-authentication` | Token terenkripsi di Android Keystore / iOS Keychain dan kunci biometrik dengan *grace period* 5 menit saat di-*background*. |
+| **Notifikasi Push** | `expo-notifications`, FCM HTTP v1, Edge Function Deno (`send-loan-push`) | Pengiriman notifikasi saat aplikasi tertutup (*background/killed*) dengan klaim atomik `push_sent_at` agar Webhook & app tidak mengirim ganda. |
+| **QR Code & Cetak** | `expo-camera`, `qrcode`, `expo-print` | Pemindaian kamera native untuk bukti fisik aset dan cetak stiker QR vektor A4 langsung dari perangkat Admin. |
 
 ---
 
@@ -35,24 +49,24 @@
 
 ### Peminjam (User Default)
 
-| Fitur                        | Deskripsi                                                                                                                                                                                       |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Pindai Alat (QR/Barcode)** | Scan label alat dengan kamera, lihat status ketersediaan, lalu lanjut ke form detail peminjaman. Tautan dari QR tidak pernah dibuka otomatis.                                                   |
-| **Form Peminjaman Alat**     | Wajib memilih keperluan dari **28 opsi standar** (dengan pencarian), tanggal rencana kembali (**maks. 2 hari**), catatan opsional, dan konfirmasi biometrik.                                    |
-| **Pinjam Lab (Tanpa QR)**    | Pilih hari (**Senin–Minggu**), lihat 3 ruang (**LAB A/B**, **LAB C/D**, **LAB E/F**) dengan **14 slot jam**, slot `approved` otomatis terkunci (`Terpinjam`), dan form perpanjangan multi-slot. |
-| **Daftar Alat (Katalog)**    | Daftar seluruh alat (`Semua` / `Tersedia` / `Dipinjam`) lengkap dengan foto, deskripsi, dan pencarian.                                                                                          |
-| **Peminjaman Saya**          | Tab terpisah **Alat** dan **Ruang Lab**, status persetujuan, pengajuan pengembalian, serta pengingat jatuh tempo lokal.                                                                         |
-| **Dokumen Lab**              | Akses dan unduh SOP, panduan, dan dokumen praktikum resmi dari Supabase Storage.                                                                                                                |
-| **Notifikasi & Profil**      | Riwayat notifikasi 24 jam, upload foto profil, nama identitas, dan pengaturan login biometrik.                                                                                                  |
+| Fitur | Deskripsi |
+| --- | --- |
+| **Pindai Alat (QR/Barcode)** | Scan label alat dengan kamera, lihat status ketersediaan, lalu lanjut ke form detail peminjaman. Tautan dari QR tidak pernah dibuka otomatis. |
+| **Form Peminjaman Alat** | Wajib memilih keperluan dari **28 opsi standar** (dengan pencarian), tanggal rencana kembali (**maks. 2 hari**), catatan opsional (`KeyboardAvoidingView`), dan konfirmasi biometrik. |
+| **Pinjam Lab (Tanpa QR)** | Pilih hari (**Senin–Minggu**), lihat 3 ruang (**LAB A/B**, **LAB C/D**, **LAB E/F**) dengan **14 slot jam**, dan form multi-slot dengan **sinkronisasi realtime jadwal terpinjam** (jam mulai terpakai & jam selesai yang bentrok otomatis dinonaktifkan). |
+| **Daftar Alat (Katalog)** | Daftar seluruh alat (`Semua` / `Tersedia` / `Dipinjam`) yang diperbarui otomatis secara *realtime*, lengkap dengan foto, deskripsi, dan pencarian. |
+| **Peminjaman Saya** | Tab terpisah **Alat** dan **Ruang Lab**, status persetujuan *realtime*, pengajuan pengembalian, serta pengingat jatuh tempo lokal otomatis (*H-3 jam*, jatuh tempo, dan *30 menit* sebelum jadwal lab). |
+| **Dokumen Lab** | Akses dan unduh SOP, panduan, dan dokumen praktikum resmi dari Supabase Storage (*realtime* saat Admin mengunggah dokumen baru). |
+| **Notifikasi & Profil** | Push notification otomatis (izin diminta berurutan saat startup), riwayat notifikasi 24 jam, upload foto profil, nama identitas, dan pengaturan login biometrik (*grace period* 5 menit). |
 
 ### Admin (`app_metadata.role = "admin"`)
 
-| Fitur                         | Deskripsi                                                                                                                                                                                                                                |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Dashboard Admin Khusus**    | Header gelap (`#101827`) dengan badge `ADMIN` dan **4 kartu KPI live**: Menunggu, Dipinjam, Total Alat, dan Dokumen Lab.                                                                                                                 |
-| **Persetujuan & Riwayat**     | Tab **Alat** & **Ruang Lab** dengan filter (`Perlu Tindakan`, `Aktif`, `Selesai`, `Semua`), pencarian, serta aksi Setujui/Tolak/Konfirmasi Kembali berbiometrik.                                                                         |
-| **Kelola Alat (CRUD + QR)**   | Tambah/edit alat, **upload foto langsung** ke Storage (`equipment-images`), filter & cari, hapus permanen (atau **otomatis arsip `retired`** jika punya riwayat pinjaman), preview QR per alat, salin kode, dan **Cetak Semua QR** (A4). |
-| **Kelola Dokumen Lab (CRUD)** | Upload file **PDF, DOCX, JPG, atau PNG** ke bucket `lab-documents`, edit metadata, filter kategori, buka, dan hapus dokumen.                                                                                                             |
+| Fitur | Deskripsi |
+| --- | --- |
+| **Dashboard Admin Khusus** | Header gelap (`#101827`) dengan badge `ADMIN` dan **4 kartu KPI realtime** (tanpa tombol refresh manual; tarik-bawah tetap ada sebagai cadangan): Menunggu, Dipinjam, Total Alat, dan Dokumen Lab. |
+| **Persetujuan & Riwayat** | Tab **Alat** & **Ruang Lab** dengan dropdown filter status (*default* **Perlu Tindakan**), **filter rentang tanggal** (`DateSinceFilterModal`), pencarian, pembaruan *realtime*, serta aksi Setujui/Tolak/Konfirmasi Kembali berbiometrik. |
+| **Kelola Alat (CRUD + QR)** | Tambah/edit alat dengan **kode aset otomatis** (`FIDES-<PREFIX>-<NNN>`), **dropdown 7 kategori standar**, upload foto ke Storage (`equipment-images`), proteksi hapus saat alat sedang dipinjam (`on_loan`), otomatis arsip `retired` bila punya riwayat selesai, preview QR per alat, salin kode, dan **Cetak Semua QR** (A4). |
+| **Kelola Dokumen Lab (CRUD)** | Upload file **PDF, DOCX, JPG, atau PNG** ke bucket `lab-documents`, edit metadata, filter kategori, buka, dan hapus dokumen dengan pembaruan *realtime*. |
 
 ---
 
@@ -64,19 +78,37 @@
 
 ```mermaid
 flowchart LR
-  App["Fides Mobile App (Expo Router)"]
+  App["Fides Mobile App (Expo Router + useSupabaseRealtime)"]
   Auth["Supabase Auth + JWT (app_metadata.role)"]
-  DB["PostgreSQL (RLS + RPC Transaksi)"]
+  DB["PostgreSQL (RLS + RPC + Triggers)"]
+  RT["Supabase Realtime (postgres_changes)"]
   Storage["Supabase Storage (avatars, equipment-images, lab-documents)"]
-  Fn["Edge Function (send-loan-push)"]
-  ExpoPush["Expo Push Service"]
+  Fn["Edge Function (send-loan-push, atomic push_sent_at)"]
+  ExpoPush["Expo Push API"]
+  FCM["FCM HTTP v1"]
 
-  App --> Auth
-  App --> DB
-  App --> Storage
-  DB --> Fn
-  Fn --> ExpoPush
-  ExpoPush --> App
+  App <--> Auth
+  App <--> DB
+  App <--> Storage
+  DB --> RT
+  RT -.->|WebSocket| App
+  DB -->|Trigger notifications| Fn
+  Fn --> ExpoPush --> FCM --> App
+```
+
+### Siklus Status Peminjaman Alat (`equipment_loans`)
+
+```mermaid
+stateDiagram-v2
+  [*] --> pending : User scan QR & kirim form
+  pending --> approved : Admin setujui (equipment -> on_loan)
+  pending --> rejected : Admin tolak
+  approved --> return_pending : User ajukan pengembalian
+  return_pending --> returned : Admin terima alat (equipment -> available)
+  return_pending --> return_rejected : Admin tolak pengembalian
+  return_rejected --> return_pending : User ajukan ulang
+  returned --> [*]
+  rejected --> [*]
 ```
 
 ---
@@ -105,18 +137,21 @@ Fides/
 │   │   ├── documents.tsx            # Daftar & unduh dokumen lab
 │   │   ├── notifications.tsx        # Riwayat notifikasi 24 jam
 │   │   └── profile.tsx              # Foto profil & pengaturan biometrik
-│   ├── components/                  # Komponen UI (AdminDashboard, LoanPurposeSelect, QrCodeMatrix, SearchBar)
-│   ├── constants/                   # Tema warna, 28 opsi keperluan, jadwal & ruang lab
+│   ├── components/                  # AdminDashboard, DateSinceFilterModal, FilterDropdownModal, LoanPurposeSelect, QrCodeMatrix, SearchBar
+│   ├── constants/                   # Tema warna, 28 opsi keperluan, 7 kategori alat (FIDES-*), jadwal & ruang lab
 │   ├── context/                     # AuthContext (session persistent + lock biometrik)
-│   ├── services/                    # Client Supabase, admin, loans, labBookings, qrLabels, notifications
-│   └── __tests__/                   # Unit test Jest
+│   ├── hooks/                       # useSupabaseRealtime (debounced postgres_changes + AppState sync)
+│   ├── services/                    # Client Supabase, admin, loans, labBookings, permissions, qrLabels, sessionLockGuard, notifications
+│   ├── utils/                       # dateFilter helper
+│   └── __tests__/                   # Unit test Jest (13 suites)
 └── supabase/
-    ├── functions/send-loan-push/    # Edge Function pengirim Expo push notification
+    ├── functions/send-loan-push/    # Edge Function pengirim Expo push notification (dedup push_sent_at)
     ├── migrations/
     │   ├── 20261226000100_equipment_and_loans.sql
     │   ├── 20261226000200_lab_bookings.sql
     │   ├── 20261226000300_notifications.sql
-    │   └── 20261226000400_storage_and_documents.sql
+    │   ├── 20261226000400_storage_and_documents.sql
+    │   └── 20261226000500_enable_realtime.sql
     └── seed.sql                     # 8 data awal inventaris alat FIDES-*
 ```
 
@@ -139,14 +174,23 @@ EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<supabase-anon-or-publishable-key>
 
 ### 2. Setup Database Supabase
 
-Jalankan 4 file migrasi secara berurutan di **Supabase Dashboard → SQL Editor** (atau melalui `npx supabase db push --linked`):
+Jalankan 5 file migrasi secara berurutan di **Supabase Dashboard → SQL Editor** (atau melalui `npx supabase db push --linked`):
 
 1. `supabase/migrations/20261226000100_equipment_and_loans.sql`
 2. `supabase/migrations/20261226000200_lab_bookings.sql`
 3. `supabase/migrations/20261226000300_notifications.sql`
 4. `supabase/migrations/20261226000400_storage_and_documents.sql`
+5. `supabase/migrations/20261226000500_enable_realtime.sql`
 
 _(Opsional)_ Isi data awal 8 item alat laboratorium dengan menjalankan `supabase/seed.sql`.
+
+Untuk push notification remote (FCM HTTP v1), deploy Edge Function:
+
+```bash
+npx supabase functions deploy send-loan-push
+```
+
+> Pastikan file `google-services.json` tersedia di root proyek dan kredensial **FCM V1 Service Account Key** sudah diunggah di Expo Credentials sebelum melakukan build APK.
 
 ### 3. Menetapkan Akun Admin
 
@@ -185,7 +229,7 @@ npx tsc --noEmit
 # Cek aturan ESLint
 npm run lint
 
-# Jalankan seluruh unit test (9 suites / 44 tests)
+# Jalankan seluruh unit test (13 suites / 59 tests)
 npx jest --no-cache
 
 # Jalankan harness pengujian End-to-End (tanpa backend cloud)

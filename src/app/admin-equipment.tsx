@@ -2,13 +2,16 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Text,
   TextInput,
@@ -28,6 +31,7 @@ import {
 } from "../constants/equipmentCategories";
 import { COLORS, SIZES } from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
+import { useSupabaseRealtime } from "../hooks/useSupabaseRealtime";
 import {
   confirmAdminAction,
   createEquipment,
@@ -63,6 +67,7 @@ const QR_MODAL_SIZE = 168;
 
 export default function AdminEquipmentScreen() {
   const router = useRouter();
+  const modalScrollRef = useRef<ScrollViewInstance>(null);
   const { session } = useAuth();
   const authorized = isAdmin(session);
 
@@ -94,14 +99,14 @@ export default function AdminEquipmentScreen() {
   const [qrError, setQrError] = useState("");
 
   const loadCatalog = useCallback(
-    async (isRefresh = false) => {
+    async (mode: "initial" | "refresh" | "silent" = "initial") => {
       if (!authorized) {
         setLoading(false);
         return;
       }
-      if (isRefresh) {
+      if (mode === "refresh") {
         setRefreshing(true);
-      } else {
+      } else if (mode === "initial") {
         setLoading(true);
       }
       setError("");
@@ -121,9 +126,16 @@ export default function AdminEquipmentScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      void loadCatalog(false);
+      void loadCatalog("initial");
     }, [loadCatalog]),
   );
+
+  useSupabaseRealtime({
+    channelName: "admin-equipment-catalog",
+    enabled: authorized,
+    tables: [{ table: "equipment" }],
+    onSync: () => void loadCatalog("silent"),
+  });
 
   const effectiveAssetCode = editingItem
     ? editingItem.asset_code
@@ -194,7 +206,7 @@ export default function AdminEquipmentScreen() {
         setMessage("Alat baru berhasil ditambahkan.");
       }
       setModalVisible(false);
-      await loadCatalog(false);
+      await loadCatalog("silent");
     } catch (reason) {
       setFormError(
         reason instanceof Error ? reason.message : "Gagal menyimpan data alat.",
@@ -272,7 +284,7 @@ export default function AdminEquipmentScreen() {
                 ? "Alat berhasil dihapus."
                 : "Alat memiliki riwayat pinjaman dan otomatis diarsipkan (Tidak aktif).",
             );
-            await loadCatalog(false);
+            await loadCatalog("silent");
           } catch (reason) {
             setError(
               reason instanceof Error ? reason.message : "Gagal menghapus alat.",
@@ -327,7 +339,7 @@ export default function AdminEquipmentScreen() {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => void loadCatalog(true)}
+            onRefresh={() => void loadCatalog("refresh")}
             tintColor={COLORS.primary}
           />
         }
@@ -490,12 +502,16 @@ export default function AdminEquipmentScreen() {
                   <Pressable
                     style={({ pressed }) => [
                       styles.deleteAction,
-                      busyId === item.id && styles.disabled,
+                      (busyId === item.id || item.status === "on_loan") &&
+                        styles.disabled,
                       pressed && styles.pressed,
                     ]}
                     onPress={() => handleDelete(item)}
-                    disabled={busyId !== null}
+                    disabled={busyId !== null || item.status === "on_loan"}
                     accessibilityRole="button"
+                    accessibilityState={{
+                      disabled: busyId !== null || item.status === "on_loan",
+                    }}
                   >
                     <Ionicons name="trash-outline" size={18} color="#B3261E" />
                     <Text style={styles.deleteActionText}>
@@ -515,9 +531,17 @@ export default function AdminEquipmentScreen() {
         transparent
         onRequestClose={() => setModalVisible(false)}
       >
-        <View style={styles.modalBackdrop}>
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        >
           <View style={styles.modalSheet}>
-            <ScrollView contentContainerStyle={styles.modalContent}>
+            <ScrollView
+              ref={modalScrollRef}
+              contentContainerStyle={styles.modalContent}
+              keyboardShouldPersistTaps="handled"
+              automaticallyAdjustKeyboardInsets
+            >
               <Text style={styles.modalTitle}>
                 {editingItem ? "Edit Alat" : "Tambah Alat"}
               </Text>
@@ -604,6 +628,12 @@ export default function AdminEquipmentScreen() {
                 style={[styles.input, styles.textArea]}
                 value={description}
                 onChangeText={setDescription}
+                onFocus={() =>
+                  setTimeout(
+                    () => modalScrollRef.current?.scrollToEnd({ animated: true }),
+                    150,
+                  )
+                }
                 placeholder="Keterangan singkat kondisi dan kegunaan alat"
                 multiline
               />
@@ -659,7 +689,7 @@ export default function AdminEquipmentScreen() {
               </View>
             </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
       <Modal
         visible={qrItem !== null}

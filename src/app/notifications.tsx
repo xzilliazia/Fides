@@ -13,6 +13,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { COLORS, SIZES } from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
+import { useSupabaseRealtime } from "../hooks/useSupabaseRealtime";
 import type { NotificationRow } from "../services/database.types";
 import {
   fetchRecentNotificationsAsync,
@@ -42,16 +43,16 @@ export default function NotificationsScreen() {
   const [error, setError] = useState("");
 
   const loadNotifications = useCallback(
-    async (isRefresh = false) => {
+    async (mode: "initial" | "refresh" | "silent" = "initial") => {
       if (!userId) {
         setItems([]);
         setLoading(false);
         return;
       }
 
-      if (isRefresh) {
+      if (mode === "refresh") {
         setRefreshing(true);
-      } else {
+      } else if (mode === "initial") {
         setLoading(true);
       }
       setError("");
@@ -78,9 +79,18 @@ export default function NotificationsScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      void loadNotifications(false);
+      void loadNotifications("initial");
     }, [loadNotifications]),
   );
+
+  useSupabaseRealtime({
+    channelName: `user-notifications-${userId ?? "anon"}`,
+    enabled: Boolean(userId),
+    tables: userId
+      ? [{ table: "notifications", filter: `user_id=eq.${userId}` }]
+      : [],
+    onSync: () => void loadNotifications("silent"),
+  });
 
   return (
     <SafeAreaView style={styles.container} edges={["top", "left", "right"]}>
@@ -89,7 +99,7 @@ export default function NotificationsScreen() {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => void loadNotifications(true)}
+            onRefresh={() => void loadNotifications("refresh")}
             tintColor={COLORS.primary}
           />
         }
@@ -122,7 +132,7 @@ export default function NotificationsScreen() {
             <Text style={styles.errorText}>{error}</Text>
             <Pressable
               style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
-              onPress={() => void loadNotifications(false)}
+              onPress={() => void loadNotifications("initial")}
               accessibilityRole="button"
             >
               <Text style={styles.retryText}>Coba lagi</Text>

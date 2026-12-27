@@ -1,9 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
-  AppState,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -20,6 +19,7 @@ import PrimaryButton from "../components/PrimaryButton";
 import SearchBar from "../components/SearchBar";
 import { COLORS, SIZES } from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
+import { useSupabaseRealtime } from "../hooks/useSupabaseRealtime";
 import { getAllLoansForAdmin } from "../services/admin";
 import type {
   EquipmentLoanStatus,
@@ -42,7 +42,6 @@ import {
   isAdmin,
   type LoanWithEquipment,
 } from "../services/loans";
-import { getSupabaseClient } from "../services/supabase";
 import {
   type DateFilterValue,
   createDefaultDateFilter,
@@ -125,14 +124,14 @@ export default function StaffRequestsScreen() {
   const [message, setMessage] = useState("");
 
   const reload = useCallback(
-    async (isRefresh = false) => {
+    async (mode: "initial" | "refresh" | "silent" = "initial") => {
       if (!authorized) {
         setLoading(false);
         return;
       }
-      if (isRefresh) {
+      if (mode === "refresh") {
         setRefreshing(true);
-      } else {
+      } else if (mode === "initial") {
         setLoading(true);
       }
       setError("");
@@ -155,45 +154,20 @@ export default function StaffRequestsScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      void reload(false);
+      void reload("initial");
     }, [reload]),
   );
 
-  useEffect(() => {
-    if (!authorized) return;
-
-    const appStateSub = AppState.addEventListener("change", (nextState) => {
-      if (nextState === "active") {
-        void reload(false);
-      }
-    });
-
-    let client;
-    try {
-      client = getSupabaseClient();
-    } catch {
-      return () => appStateSub.remove();
-    }
-
-    const channel = client
-      .channel("admin-staff-requests")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "equipment_loans" },
-        () => void reload(false),
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "lab_bookings" },
-        () => void reload(false),
-      )
-      .subscribe();
-
-    return () => {
-      appStateSub.remove();
-      void client.removeChannel(channel);
-    };
-  }, [authorized, reload]);
+  useSupabaseRealtime({
+    channelName: "admin-staff-requests",
+    enabled: authorized,
+    tables: [
+      { table: "equipment_loans" },
+      { table: "lab_bookings" },
+      { table: "equipment" },
+    ],
+    onSync: () => void reload("silent"),
+  });
 
   async function handleEquipmentDecision(loan: LoanWithEquipment, accept: boolean) {
     setBusyId(loan.id);
@@ -224,7 +198,7 @@ export default function StaffRequestsScreen() {
             ? "Pengembalian dikonfirmasi. Alat tersedia kembali."
             : "Pengembalian ditolak. Peminjam perlu mengajukan ulang.",
       );
-      await reload(false);
+      await reload("silent");
     } catch (reason) {
       void triggerErrorHaptic();
       setError(reason instanceof Error ? reason.message : "Perubahan status gagal.");
@@ -248,7 +222,7 @@ export default function StaffRequestsScreen() {
           ? `Peminjaman ${booking.lab_label} disetujui.`
           : `Peminjaman ${booking.lab_label} ditolak.`,
       );
-      await reload(false);
+      await reload("silent");
     } catch (reason) {
       void triggerErrorHaptic();
       setError(reason instanceof Error ? reason.message : "Perubahan status gagal.");
@@ -291,7 +265,7 @@ export default function StaffRequestsScreen() {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => void reload(true)}
+            onRefresh={() => void reload("refresh")}
             tintColor={COLORS.primary}
           />
         }

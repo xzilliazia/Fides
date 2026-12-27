@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { COLORS, SIZES } from "../constants/theme";
+import { useSupabaseRealtime } from "../hooks/useSupabaseRealtime";
 import type { LabDocumentCategory, LabDocumentRow } from "../services/database.types";
 import {
   fetchLabDocumentsAsync,
@@ -39,10 +40,10 @@ export default function DocumentsScreen() {
   const [error, setError] = useState("");
   const [openError, setOpenError] = useState("");
 
-  const loadDocuments = useCallback(async (isRefresh = false) => {
-    if (isRefresh) {
+  const loadDocuments = useCallback(async (mode: "initial" | "refresh" | "silent" = "initial") => {
+    if (mode === "refresh") {
       setRefreshing(true);
-    } else {
+    } else if (mode === "initial") {
       setLoading(true);
     }
     setError("");
@@ -64,9 +65,15 @@ export default function DocumentsScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      void loadDocuments(false);
+      void loadDocuments("initial");
     }, [loadDocuments]),
   );
+
+  useSupabaseRealtime({
+    channelName: "user-lab-documents",
+    tables: [{ table: "lab_documents" }],
+    onSync: () => void loadDocuments("silent"),
+  });
 
   async function handleOpenDocument(doc: LabDocumentRow) {
     setOpeningId(doc.id);
@@ -98,7 +105,7 @@ export default function DocumentsScreen() {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => void loadDocuments(true)}
+            onRefresh={() => void loadDocuments("refresh")}
             tintColor={COLORS.primary}
           />
         }
@@ -156,7 +163,7 @@ export default function DocumentsScreen() {
             <Text style={styles.errorText}>{error}</Text>
             <Pressable
               style={({ pressed }) => [styles.retryButton, pressed && styles.pressed]}
-              onPress={() => void loadDocuments(false)}
+              onPress={() => void loadDocuments("initial")}
               accessibilityRole="button"
             >
               <Text style={styles.retryText}>Muat ulang</Text>

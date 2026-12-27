@@ -26,6 +26,12 @@ const ACTIVE_LOAN_STATUSES = new Set([
   "return_pending",
   "return_rejected",
 ]);
+const BLOCKING_DELETE_LOAN_STATUSES = [
+  "pending",
+  "approved",
+  "return_pending",
+  "return_rejected",
+] as const;
 
 export interface AdminDashboardStats {
   pendingRequests: number;
@@ -298,6 +304,19 @@ export async function deleteOrArchiveEquipment(
   id: string,
 ): Promise<"deleted" | "archived"> {
   const client = getSupabaseClient();
+  const { data: activeLoans, error: activeLoanError } = await client
+    .from("equipment_loans")
+    .select("id,status")
+    .eq("equipment_id", id)
+    .in("status", [...BLOCKING_DELETE_LOAN_STATUSES])
+    .limit(1);
+  if (activeLoanError) throw activeLoanError;
+  if ((activeLoans ?? []).length > 0) {
+    throw new Error(
+      "Alat sedang dipinjam atau masih memiliki pengajuan aktif. Selesaikan peminjaman/pengembalian terlebih dahulu sebelum menghapus.",
+    );
+  }
+
   const { error: deleteError } = await client.from("equipment").delete().eq("id", id);
   if (!deleteError) {
     return "deleted";
