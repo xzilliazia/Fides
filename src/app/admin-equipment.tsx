@@ -15,9 +15,17 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import FilterDropdownModal from "../components/FilterDropdownModal";
 import PrimaryButton from "../components/PrimaryButton";
 import QrCodeMatrix from "../components/QrCodeMatrix";
 import SearchBar from "../components/SearchBar";
+import {
+  DEFAULT_EQUIPMENT_CATEGORY,
+  EQUIPMENT_CATEGORY_OPTIONS,
+  type EquipmentCategory,
+  generateNextAssetCode,
+  normalizeEquipmentCategory,
+} from "../constants/equipmentCategories";
 import { COLORS, SIZES } from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
 import {
@@ -69,9 +77,10 @@ export default function AdminEquipmentScreen() {
 
   const [modalVisible, setModalVisible] = useState(false);
   const [editingItem, setEditingItem] = useState<EquipmentRow | null>(null);
-  const [assetCode, setAssetCode] = useState("");
   const [name, setName] = useState("");
-  const [category, setCategory] = useState("");
+  const [category, setCategory] = useState<EquipmentCategory>(
+    DEFAULT_EQUIPMENT_CATEGORY,
+  );
   const [description, setDescription] = useState("");
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [status, setStatus] = useState<EquipmentStatus>("available");
@@ -116,11 +125,17 @@ export default function AdminEquipmentScreen() {
     }, [loadCatalog]),
   );
 
+  const effectiveAssetCode = editingItem
+    ? editingItem.asset_code
+    : generateNextAssetCode(
+        category,
+        items.map((item) => item.asset_code),
+      );
+
   function openCreateModal() {
     setEditingItem(null);
-    setAssetCode("");
     setName("");
-    setCategory("");
+    setCategory(DEFAULT_EQUIPMENT_CATEGORY);
     setDescription("");
     setImageUrl(null);
     setStatus("available");
@@ -130,9 +145,8 @@ export default function AdminEquipmentScreen() {
 
   function openEditModal(item: EquipmentRow) {
     setEditingItem(item);
-    setAssetCode(item.asset_code);
     setName(item.name);
-    setCategory(item.category ?? "");
+    setCategory(normalizeEquipmentCategory(item.category));
     setDescription(item.description ?? "");
     setImageUrl(item.image_url);
     setStatus(item.status);
@@ -145,7 +159,7 @@ export default function AdminEquipmentScreen() {
     setFormError("");
     try {
       const uploadedUrl = await pickAndUploadEquipmentImage(
-        assetCode.trim() || "alat",
+        effectiveAssetCode || "alat",
       );
       if (uploadedUrl) {
         setImageUrl(uploadedUrl);
@@ -165,9 +179,9 @@ export default function AdminEquipmentScreen() {
     setMessage("");
     try {
       const payload = {
-        asset_code: assetCode,
+        asset_code: effectiveAssetCode,
         name,
-        category: category || null,
+        category,
         description: description || null,
         image_url: imageUrl,
         status,
@@ -555,14 +569,17 @@ export default function AdminEquipmentScreen() {
                 </View>
               </View>
 
-              <Text style={styles.label}>Kode Alat</Text>
-              <TextInput
-                style={styles.input}
-                value={assetCode}
-                onChangeText={setAssetCode}
-                placeholder="FIDES-NET-003"
-                autoCapitalize="characters"
-              />
+              <Text style={styles.label}>Kode Alat (Otomatis)</Text>
+              <View style={styles.generatedCodeBox}>
+                <Text style={styles.generatedCodeValue}>
+                  {effectiveAssetCode}
+                </Text>
+                <Text style={styles.generatedCodeHint}>
+                  {editingItem
+                    ? "Dipertahankan agar stiker QR tidak berubah."
+                    : "Dibuat otomatis sesuai kategori yang dipilih."}
+                </Text>
+              </View>
 
               <Text style={styles.label}>Nama Alat</Text>
               <TextInput
@@ -572,13 +589,15 @@ export default function AdminEquipmentScreen() {
                 placeholder="Nama peralatan"
               />
 
-              <Text style={styles.label}>Kategori</Text>
-              <TextInput
-                style={styles.input}
-                value={category}
-                onChangeText={setCategory}
-                placeholder="Jaringan / Periferal / Daya & Kabel"
-              />
+              <View style={styles.dropdownField}>
+                <FilterDropdownModal
+                  label="Kategori"
+                  modalTitle="Pilih Kategori Alat"
+                  value={category}
+                  options={EQUIPMENT_CATEGORY_OPTIONS}
+                  onChange={setCategory}
+                />
+              </View>
 
               <Text style={styles.label}>Deskripsi</Text>
               <TextInput
@@ -916,6 +935,29 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
     marginBottom: 12,
     fontSize: 14,
+  },
+  generatedCodeBox: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: SIZES.radius,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: "#EAF2FF",
+    marginBottom: 12,
+    gap: 2,
+  },
+  generatedCodeValue: {
+    color: COLORS.primary,
+    fontSize: 15,
+    fontWeight: "700",
+    letterSpacing: 0.4,
+  },
+  generatedCodeHint: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+  },
+  dropdownField: {
+    marginBottom: 12,
   },
   textArea: { minHeight: 84, textAlignVertical: "top" },
   modalButtons: { gap: 10, marginTop: 8 },

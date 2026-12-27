@@ -144,64 +144,6 @@ export async function syncUserPushTokenAsync(userId: string): Promise<string | n
   return expoPushToken;
 }
 
-export type PushSyncStatus = {
-  ok: boolean;
-  token: string | null;
-  message: string;
-};
-
-/** Registers the device Expo push token and returns a user-readable diagnostic status. */
-export async function syncUserPushTokenDetailedAsync(
-  userId: string,
-): Promise<PushSyncStatus> {
-  if (Platform.OS === "web") {
-    return {
-      ok: false,
-      token: null,
-      message: "Push notification hanya tersedia di aplikasi Android dan iOS.",
-    };
-  }
-  if (!Device.isDevice) {
-    return {
-      ok: false,
-      token: null,
-      message: "Push notification membutuhkan perangkat fisik (bukan emulator).",
-    };
-  }
-  if (Platform.OS === "android" && isRunningInExpoGo()) {
-    return {
-      ok: false,
-      token: null,
-      message: "Push remote tidak tersedia di Expo Go Android. Gunakan APK / development build.",
-    };
-  }
-
-  try {
-    const token = await syncUserPushTokenAsync(userId);
-    if (!token) {
-      return {
-        ok: false,
-        token: null,
-        message: "Token push belum tersedia pada perangkat ini.",
-      };
-    }
-    return {
-      ok: true,
-      token,
-      message: "Push notification aktif dan token perangkat tersimpan di server.",
-    };
-  } catch (reason) {
-    return {
-      ok: false,
-      token: null,
-      message:
-        reason instanceof Error
-          ? reason.message
-          : "Gagal mendaftarkan token push notification.",
-    };
-  }
-}
-
 /** Loads the authenticated user's notification history from the last 24 hours. */
 export async function fetchRecentNotificationsAsync(
   userId: string,

@@ -1,6 +1,10 @@
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { Alert, Platform } from "react-native";
+import {
+  DEFAULT_EQUIPMENT_CATEGORY,
+  generateNextAssetCode,
+} from "../constants/equipmentCategories";
 import type {
   EquipmentRow,
   EquipmentStatus,
@@ -233,18 +237,42 @@ export async function pickAndUploadEquipmentImage(
   return `${data.publicUrl}?v=${Date.now()}`;
 }
 
-/** Creates a new equipment record in Supabase. */
+/** Creates a new equipment record in Supabase, retrying once on asset_code collision. */
 export async function createEquipment(
   input: EquipmentFormInput,
 ): Promise<EquipmentRow> {
   const payload = validateEquipmentInput(input);
-  const { data, error } = await getSupabaseClient()
+  const client = getSupabaseClient();
+  const { data, error } = await client
     .from("equipment")
     .insert(payload)
     .select("*")
     .single();
-  if (error) throw error;
-  return data;
+
+  if (!error) {
+    return data;
+  }
+
+  if (error.code !== "23505") {
+    throw error;
+  }
+
+  const { data: existingRows, error: listError } = await client
+    .from("equipment")
+    .select("asset_code");
+  if (listError) throw error;
+
+  const regeneratedCode = generateNextAssetCode(
+    payload.category ?? DEFAULT_EQUIPMENT_CATEGORY,
+    (existingRows ?? []).map((row) => row.asset_code),
+  );
+  const { data: retriedData, error: retryError } = await client
+    .from("equipment")
+    .insert({ ...payload, asset_code: regeneratedCode })
+    .select("*")
+    .single();
+  if (retryError) throw retryError;
+  return retriedData;
 }
 
 /** Updates an existing equipment record by id. */

@@ -14,6 +14,7 @@ import {
   sendInstantLocalNotificationAsync,
   syncUserPushTokenAsync,
 } from "../services/notifications";
+import { requestStartupPermissionsAsync } from "../services/permissions";
 import { getSupabaseClient } from "../services/supabase";
 
 void SplashScreen.preventAutoHideAsync().catch((error: unknown) => {
@@ -54,10 +55,26 @@ function RootNavigator() {
     useState<Notifications.NotificationResponse | null>(null);
   const routedResponseId = useRef<string | null>(null);
   const syncedPushUserId = useRef<string | null>(null);
+  const startupPermissionsDoneRef = useRef(false);
+  const [permissionsReady, setPermissionsReady] = useState(Platform.OS === "web");
+
+  useEffect(() => {
+    if (Platform.OS === "web" || startupPermissionsDoneRef.current) {
+      return;
+    }
+    startupPermissionsDoneRef.current = true;
+    let active = true;
+    void requestStartupPermissionsAsync().finally(() => {
+      if (active) setPermissionsReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const userId = session?.user.id;
-    if (loading || locked || !userId) {
+    if (!permissionsReady || loading || locked || !userId) {
       return;
     }
 
@@ -92,7 +109,7 @@ function RootNavigator() {
       active = false;
       appStateSub.remove();
     };
-  }, [loading, locked, session?.user.id]);
+  }, [permissionsReady, loading, locked, session?.user.id]);
 
   useEffect(() => {
     const userId = session?.user.id;
